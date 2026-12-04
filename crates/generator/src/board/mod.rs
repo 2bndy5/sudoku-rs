@@ -138,18 +138,22 @@ impl Board {
     /// (excluding `coord` itself).
     fn peers(&self, coord: Coord) -> HashSet<Coord> {
         let max_cells = self.size.max_cells() as usize;
+        // `siblings()` already excludes `coord`
         let mut peers: HashSet<Coord> = self.kind.siblings(&self.size, coord).into_iter().collect();
         for i in 0..max_cells {
-            peers.insert(Coord {
-                row: coord.row,
-                col: i,
-            });
-            peers.insert(Coord {
-                row: i,
-                col: coord.col,
-            });
+            if i != coord.col {
+                peers.insert(Coord {
+                    row: coord.row,
+                    col: i,
+                });
+            }
+            if i != coord.row {
+                peers.insert(Coord {
+                    row: i,
+                    col: coord.col,
+                });
+            }
         }
-        peers.remove(&coord);
         peers
     }
 
