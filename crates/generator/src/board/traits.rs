@@ -212,7 +212,7 @@ mod test {
         board.kind = kind;
         println!("{board}");
         let output = String::from(&board);
-        assert_eq!(input.replace(&['0', ' '], "."), output);
+        assert_eq!(input.replace(['0', ' '], "."), output);
     }
 
     #[test]
@@ -223,7 +223,7 @@ mod test {
         println!("{display}");
         assert!(!display.contains('0'));
         let output = String::from(&board);
-        assert_eq!(input.replace(&[' ', '0'], "."), output);
+        assert_eq!(input.replace([' ', '0'], "."), output);
     }
 
     #[test]
@@ -234,7 +234,7 @@ mod test {
         println!("{display}");
         assert!(!display.contains('0'));
         let output = String::from(&board);
-        assert_eq!(input.replace(&[' ', '0'], "."), output);
+        assert_eq!(input.replace([' ', '0'], "."), output);
     }
 
     #[test]
@@ -255,7 +255,7 @@ mod test {
         println!("{display}");
         assert!(!display.contains('0'));
         let output = String::from(&board);
-        assert_eq!(input.replace(&[' ', '0'], "."), output);
+        assert_eq!(input.replace([' ', '0'], "."), output);
     }
 
     #[test]
@@ -275,7 +275,7 @@ mod test {
         assert_eq!(
             input
                 .to_ascii_uppercase()
-                .replace(&[' ', 'C', 'D', 'E', 'F'], "."),
+                .replace([' ', 'C', 'D', 'E', 'F'], "."),
             output
         );
     }

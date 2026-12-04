@@ -105,11 +105,10 @@ impl CoordWalker {
     /// use sudoku_gen::{Coord, CoordWalker, Cardinal};
     /// let start = Coord { row: 4, col: 4 };
     /// let max_index = 8; // for a standard 9x9 Sudoku board
-    /// let walker = CoordWalker {
-    ///     origin: start,
-    ///     direction: Cardinal::South,
-    ///     max_index,
-    /// };
+    /// let mut walker = CoordWalker::new(start, Cardinal::South, max_index);
+    /// // the walk begins at the origin
+    /// assert_eq!(walker.next(), Some(start));
+    /// assert_eq!(walker.next(), Some(Coord { row: 5, col: 4 }));
     /// ```
     pub fn new(origin: Coord, direction: Cardinal, max_index: usize) -> Self {
         Self {

@@ -234,7 +234,7 @@ mod tests {
 
     fn generate(size: BoardSize) {
         let max_cells = size.max_cells();
-        let iterations = (max_cells as u32).pow(3 as u32).min(1000);
+        let iterations = (max_cells as u32).pow(3).min(1000);
         let mut map = RegionMap::new(&size);
         map.generate(iterations).unwrap();
         print!("{map}");

@@ -85,7 +85,7 @@ mod test {
         let regions = board.related_regions(origin);
         assert_eq!(regions.len(), 3);
         // expected regions (related to origin) for a 4x4 regular board are regions 0-2
-        let expected = vec![
+        let expected = [
             board.kind.members(&board.size, 0),
             board.kind.members(&board.size, 1),
             board.kind.members(&board.size, 2),
