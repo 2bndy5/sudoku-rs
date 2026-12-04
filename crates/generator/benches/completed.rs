@@ -27,10 +27,10 @@ fn gen_solve_12x12() {
 // }
 
 fn criterion_benchmark(c: &mut Criterion) {
-    c.bench_function("gen4x4", |b| b.iter(|| gen_solve_4x4()));
-    c.bench_function("gen6x6", |b| b.iter(|| gen_solve_6x6()));
-    c.bench_function("gen9x9", |b| b.iter(|| gen_solve_9x9()));
-    c.bench_function("gen12x12", |b| b.iter(|| gen_solve_12x12()));
+    c.bench_function("gen4x4", |b| b.iter(gen_solve_4x4));
+    c.bench_function("gen6x6", |b| b.iter(gen_solve_6x6));
+    c.bench_function("gen9x9", |b| b.iter(gen_solve_9x9));
+    c.bench_function("gen12x12", |b| b.iter(gen_solve_12x12));
     // c.bench_function("gen16x16", |b| b.iter(|| gen_solve_16x16()));
 }
 

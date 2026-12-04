@@ -278,11 +278,11 @@ mod test {
         board.clear_cell(Coord::default()); // repeated clear should do nothing
 
         // check notes for the cleared cells
-        for row in 0..max_cells {
-            for col in 0..max_cells {
+        for (row, row_values) in valid_values.iter().enumerate() {
+            for (col, value) in row_values.iter().enumerate() {
                 let notes = &board.grid[row][col].get_notes().unwrap();
                 println!("({row}, {col}) notes: {notes:?}");
-                assert!(notes.contains(&valid_values[row][col]));
+                assert!(notes.contains(value));
             }
         }
     }
