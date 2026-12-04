@@ -114,64 +114,50 @@ impl Board {
             return;
         }
         if let Cell::Value(value) = self.grid[coord.row][coord.col] {
-            // If the cell is cleared, then repopulate the notes for
-            // that cell and its related cells.
-            self.grid[coord.row][coord.col] = Cell::Notes(HashSet::from_iter([value]));
-            let mut not_possible = Vec::new();
+            // Temporarily mark the cell as empty so it is not counted
+            // as holding `value` when inspecting its peers below.
+            self.grid[coord.row][coord.col] = Cell::Notes(HashSet::new());
 
-            // accumulate filled values in the same region.
-            for sibling in self.kind.siblings(&self.size, coord) {
-                match &mut self.grid[sibling.row][sibling.col] {
-                    Cell::Notes(notes) => {
-                        if !notes.contains(&value) {
-                            notes.insert(value);
-                        }
-                    }
-                    Cell::Value(v) => {
-                        if !not_possible.contains(v) {
-                            not_possible.push(v.to_owned());
-                        }
-                    }
+            // Restore `value` as a candidate in each empty peer,
+            // but only if that peer cannot see `value` elsewhere.
+            for peer in self.peers(coord) {
+                if self.grid[peer.row][peer.col].is_notes() && !self.sees_value(peer, value) {
+                    self.set_note(peer, value);
                 }
             }
 
-            // accumulate filled values in the same column.
-            for i in 0..max_cells {
-                match &mut self.grid[i][coord.col] {
-                    Cell::Notes(notes) => {
-                        if i != coord.row && !notes.contains(&value) {
-                            notes.insert(value);
-                        }
-                    }
-                    Cell::Value(v) => {
-                        if !not_possible.contains(v) {
-                            not_possible.push(v.to_owned());
-                        }
-                    }
-                }
-            }
-
-            // accumulate filled values in the same row.
-            for (i, cell) in self.grid[coord.row].iter_mut().enumerate() {
-                match cell {
-                    Cell::Notes(notes) => {
-                        if i != coord.col && !notes.contains(&value) {
-                            notes.insert(value);
-                        }
-                    }
-                    Cell::Value(v) => {
-                        if !not_possible.contains(v) {
-                            not_possible.push(v.to_owned());
-                        }
-                    }
-                }
-            }
-
+            // The cleared cell's candidates are the values none of its peers hold.
             let notes = (0..max_cells as u8)
-                .filter(|v| !not_possible.contains(v))
+                .filter(|v| !self.sees_value(coord, *v))
                 .collect();
             self.grid[coord.row][coord.col] = Cell::Notes(notes);
         }
+    }
+
+    /// Get all unique cells that share a row, column, or region with `coord`
+    /// (excluding `coord` itself).
+    fn peers(&self, coord: Coord) -> HashSet<Coord> {
+        let max_cells = self.size.max_cells() as usize;
+        let mut peers: HashSet<Coord> = self.kind.siblings(&self.size, coord).into_iter().collect();
+        for i in 0..max_cells {
+            peers.insert(Coord {
+                row: coord.row,
+                col: i,
+            });
+            peers.insert(Coord {
+                row: i,
+                col: coord.col,
+            });
+        }
+        peers.remove(&coord);
+        peers
+    }
+
+    /// Does any peer of the cell at `coord` hold the given `value`?
+    fn sees_value(&self, coord: Coord, value: u8) -> bool {
+        self.peers(coord)
+            .iter()
+            .any(|p| self.grid[p.row][p.col] == Cell::Value(value))
     }
 
     /// Set a note in the cell at the given coordinate.
@@ -297,6 +283,33 @@ mod test {
                 let notes = &board.grid[row][col].get_notes().unwrap();
                 println!("({row}, {col}) notes: {notes:?}");
                 assert!(notes.contains(&valid_values[row][col]));
+            }
+        }
+    }
+
+    #[test]
+    fn clear_cell_keeps_notes_consistent() {
+        use std::str::FromStr;
+        let mut board = Board::default();
+        assert!(board.generate());
+        let max_cells = board.size.max_cells() as usize;
+        // clear a scattered pattern of cells so that peers of a cleared cell
+        // still "see" the cleared value elsewhere in their own row/column/region
+        for row in 0..max_cells {
+            for col in 0..max_cells {
+                if (row * 7 + col * 3) % 5 == 0 {
+                    board.clear_cell(Coord { row, col });
+                }
+            }
+        }
+        // a freshly imported board computes notes from scratch
+        let fresh = Board::from_str(&String::from(&board)).unwrap();
+        for row in 0..max_cells {
+            for col in 0..max_cells {
+                assert_eq!(
+                    board.grid[row][col], fresh.grid[row][col],
+                    "notes mismatch at ({row}, {col})"
+                );
             }
         }
     }
