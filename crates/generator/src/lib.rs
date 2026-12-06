@@ -3,7 +3,7 @@
 pub use rand;
 
 mod cell;
-pub use cell::{Cardinal, Cell, Coord, CoordWalker};
+pub use cell::{Cardinal, Cell, Coord, CoordWalker, Notes, NotesIter};
 
 mod board;
 pub use board::{Board, ParseError};

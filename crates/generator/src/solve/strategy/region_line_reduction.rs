@@ -29,23 +29,17 @@ impl Strategy for RegionLineReduction {
         // regions as the maximum number of cells in a row or column.
         let mut any_changed = false;
         for region in 0..board.size.max_cells() {
-            let mut region_notes = RegionNotes::new();
-            region_notes.scan(board, region);
+            let mut region_notes = RegionNotes::scan(board, region);
 
             // set all hidden singles
-            let hidden_singles = region_notes.find_singles();
             for (coord, value) in region_notes.find_singles() {
                 any_changed = true;
                 board.set_cell(coord, value);
+                // remove hidden singles from region notes
+                // This allows us to reuse the region notes to efficiently
+                // find locked candidates (per region).
+                region_notes.remove_candidate(value);
             }
-
-            // remove hidden singles from region notes
-            // This allows us to reuse the region notes to efficiently
-            // find locked candidates (per region).
-            let removed_candidates = hidden_singles.iter().map(|n| n.1).collect::<Vec<u8>>();
-            region_notes
-                .notes
-                .retain(|n| !removed_candidates.contains(&n.value));
 
             // use locked candidates to remove candidates from other regions
             let locked_candidates = region_notes.find_locked_candidates();
@@ -58,10 +52,10 @@ impl Strategy for RegionLineReduction {
                                     .kind
                                     .index(&board.size, Coord { row: *row, col: i })
                                     .is_some_and(|reg| reg != region)
-                                && notes.contains(candidate)
+                                && notes.contains(*candidate)
                             {
                                 any_changed = true;
-                                notes.retain(|v| *v != *candidate);
+                                notes.remove(*candidate);
                             }
                         }
                     }
@@ -72,10 +66,10 @@ impl Strategy for RegionLineReduction {
                                     .kind
                                     .index(&board.size, Coord { row: i, col: *col })
                                     .is_some_and(|reg| reg != region)
-                                && notes.contains(candidate)
+                                && notes.contains(*candidate)
                             {
                                 any_changed = true;
-                                notes.retain(|v| *v != *candidate);
+                                notes.remove(*candidate);
                             }
                         }
                     }

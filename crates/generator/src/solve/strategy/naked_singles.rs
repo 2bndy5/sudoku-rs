@@ -12,7 +12,7 @@ impl NakedSingles {
                     && notes.len() == 1
                 {
                     // safe to unwrap since we checked len() == 1
-                    return Some((Coord { row, col }, notes.iter().next().copied().unwrap()));
+                    return Some((Coord { row, col }, notes.iter().next().unwrap()));
                 }
             }
         }

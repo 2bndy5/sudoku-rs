@@ -1,7 +1,5 @@
-use std::collections::HashSet;
-
 use super::Strategy;
-use crate::{Board, Cell, Difficulty, LineKind};
+use crate::{Board, Cell, Coord, Difficulty, LineKind, Notes};
 
 pub struct HiddenSets;
 
@@ -24,9 +22,10 @@ impl Strategy for HiddenSets {
         let mut any_changed = false;
         for i in 0..max_cells {
             for line_kind in [LineKind::Row(i), LineKind::Column(i)] {
-                let shared_candidates = line_kind.find_cells_with_shared_candidates(board);
+                let shared_candidates = line_kind.shared_candidates(board);
                 // eliminate non-shared candidates from cells that share candidates
-                for (candidates, coords) in shared_candidates {
+                for (candidates, mask) in shared_candidates {
+                    let coords: Vec<Coord> = line_kind.coords(mask).collect();
                     let mut region_index = None;
                     let mut same_region: Option<bool> = None;
                     for coord in &coords {
@@ -52,8 +51,7 @@ impl Strategy for HiddenSets {
                         {
                             // println!("notes for {coord}: {notes:?} became {candidates:?}");
                             any_changed = true;
-                            board.grid[coord.row][coord.col] =
-                                Cell::Notes(HashSet::from_iter(candidates.clone()));
+                            board.grid[coord.row][coord.col] = Cell::Notes(candidates);
                         }
                     }
                     if let Some(region_index) = region_index
@@ -67,10 +65,10 @@ impl Strategy for HiddenSets {
                         for coord in region {
                             if !coords.contains(&coord)
                                 && let Cell::Notes(notes) = &mut board.grid[coord.row][coord.col]
-                                && notes.iter().any(|n| candidates.contains(n))
+                                && notes.bits() & candidates.bits() != 0
                             {
                                 any_changed = true;
-                                notes.retain(|n| !candidates.contains(n));
+                                *notes = Notes::from_bits(notes.bits() & !candidates.bits());
                                 // println!("notes for {coord}: {notes:?} became {candidates:?}");
                             }
                         }

@@ -2,7 +2,9 @@ mod difficulty;
 mod strategy;
 use crate::{Board, Cell, Coord};
 pub use difficulty::Difficulty;
-pub use strategy::{HiddenSets, HiddenSingles, NakedSingles, RegionLineReduction, Strategy};
+pub use strategy::{
+    HiddenSets, HiddenSingles, NakedSingles, RegionLineReduction, Strategy, XWing, YWing,
+};
 
 impl Board {
     /// Does the board have any unfilled cells with empty notes?
@@ -89,7 +91,7 @@ impl Board {
             for note in notes {
                 let mut new_board = Box::new(self.clone());
                 // println!("guessing {note} for {coord}");
-                new_board.set_cell(coord, *note);
+                new_board.set_cell(coord, note);
                 if new_board.solve() {
                     *self = *new_board;
                     return true;

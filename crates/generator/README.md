@@ -65,6 +65,16 @@ A library that can generate/import, solve, and validate a Sudoku puzzle.
   // 9 3 2 ║ 8 1 7 ║ 5 6 4
   // 7 8 5 ║ 6 9 4 ║ 1 3 2
   ```
+- [x] Reduce a solved board into a puzzle of a given `Difficulty`
+  (see [strategies](#strategies) below).
+  ```rust
+  use sudoku_gen::{Board, Difficulty};
+
+  let mut solution = Board::default(); // regular 9x9
+  assert!(solution.generate());
+  let puzzle = Difficulty::Hard.make_puzzle(&solution);
+  print!("{puzzle}");
+  ```
 - [x] Includes a basic executable binary (`sudoku-gen`) for my fellow nerds 🤓
   <details><summary><code>sudoku-gen --help</code></summary>
 
@@ -115,6 +125,13 @@ A library that can generate/import, solve, and validate a Sudoku puzzle.
 
             Ignored if importing a puzzle from a string.
             See expectations about the optional argument STRING.
+
+    -d, --difficulty <DIFFICULTY>
+            Reduce a solution into a puzzle of the specified difficulty.
+
+            Ignored when importing a puzzle from a file or string.
+
+            [possible values: easy, medium, hard, expert]
 
     -h, --help
             Print help (see a summary with '-h')
@@ -174,8 +191,20 @@ In either case, the map is validated to ensure
 
 ## Strategies
 
-The solving algorithm (recursive backtracking) implements the
-following techniques (in order of execution):
+Each `Difficulty` level permits a set of solving techniques.
+A higher difficulty also permits all the techniques of lower difficulties.
+`Difficulty::make_puzzle()` only removes a cell from the solution if the
+puzzle remains solvable (without guessing) by the techniques permitted for
+the requested difficulty.
+
+| Technique | Difficulty |
+|-----------|------------|
+| naked singles | `Easy` |
+| hidden singles | `Easy` |
+| pointed pair/triple/set | `Medium` |
+| hidden pair/triple/set | `Medium` |
+| X-Wing | `Hard` |
+| Y-Wing (AKA "XY-Wing") | `Expert` |
 
 - "naked singles": When only 1 candidate for a cell remains, set the cell to
   that candidate.
@@ -188,9 +217,23 @@ following techniques (in order of execution):
 - "hidden pair/triple/set": When a row or column has finite number of cells that
   share the same candidates, then eliminate the candidates that are not shared among
   the cells with shared candidates.
-- The `Board::set_cell()` method keeps cells updated similar to how a human would
-  keep notes on empty cells. This ensures that the candidates for each unfilled cell
-  are compliant with sudoku logic (before applying the strategies listed above).
+- "X-Wing": When a candidate is possible in exactly 2 cells of a row, and another
+  row has the same candidate in exactly the same 2 columns, then the candidate
+  must occupy diagonally opposite corners of the rectangle formed by those 4 cells.
+  So, the candidate is removed from all other cells in those 2 columns.
+  The same applies with the roles of rows and columns swapped.
+- "Y-Wing": Given a "pivot" cell with exactly 2 candidates (`X` and `Y`), find 2
+  "pincer" cells that each see the pivot (share a row, column, or region with it)
+  and have exactly 2 candidates: one with `X` and `Z`, the other with `Y` and `Z`.
+  Whichever value the pivot takes, one of the pincers must be `Z`.
+  So, `Z` is removed from all cells that see both pincers.
+- The `Board::set_cell()` and `Board::clear_cell()` methods keep cells updated
+  similar to how a human would keep notes on empty cells. This ensures that the
+  candidates for each unfilled cell are compliant with sudoku logic (before
+  applying the strategies listed above).
+
+The solving algorithm (`Board::solve()`, recursive backtracking) uses the
+`Easy` and `Medium` techniques above before resorting to guessing.
 
 For a better explanation (with visual examples) of various strategies,
 please review the excellent [sudoku.coach] website. Note, that website

@@ -4,7 +4,7 @@ use std::collections::HashSet;
 use crate::region::RegionKind;
 use crate::{
     BoardSize,
-    cell::{Cell, Coord},
+    cell::{Cell, Coord, Notes},
 };
 pub use traits::ParseError;
 
@@ -35,10 +35,8 @@ impl Board {
     /// both height and width.
     pub fn new(size: &BoardSize, kind: RegionKind) -> Self {
         let max_cells = size.max_cells();
-        let grid = vec![
-            vec![Cell::Notes(HashSet::from_iter(0..max_cells)); max_cells as usize];
-            max_cells as usize
-        ];
+        let grid =
+            vec![vec![Cell::Notes(Notes::all(max_cells)); max_cells as usize]; max_cells as usize];
         Board {
             size: size.clone(),
             kind,
@@ -69,7 +67,7 @@ impl Board {
         self.set_cell_unchecked_grid(coord, value);
         for sibling in self.kind.siblings(&self.size, coord) {
             if let Cell::Notes(notes) = &mut self.grid[sibling.row][sibling.col] {
-                notes.retain(|&n| n != value);
+                notes.remove(value);
             }
         }
     }
@@ -86,12 +84,12 @@ impl Board {
             // Remove notes from other cells in the same row and column.
             for col in &mut self.grid[coord.row] {
                 if let Cell::Notes(notes) = col {
-                    notes.retain(|&n| n != value);
+                    notes.remove(value);
                 }
             }
             for row in 0..max_cells {
                 if let Cell::Notes(notes) = &mut self.grid[row][coord.col] {
-                    notes.retain(|&n| n != value);
+                    notes.remove(value);
                 }
             }
         }
@@ -116,7 +114,7 @@ impl Board {
         if let Cell::Value(value) = self.grid[coord.row][coord.col] {
             // Temporarily mark the cell as empty so it is not counted
             // as holding `value` when inspecting its peers below.
-            self.grid[coord.row][coord.col] = Cell::Notes(HashSet::new());
+            self.grid[coord.row][coord.col] = Cell::Notes(Notes::new());
 
             // Restore `value` as a candidate in each empty peer,
             // but only if that peer cannot see `value` elsewhere.
@@ -157,6 +155,14 @@ impl Board {
         peers
     }
 
+    /// Do the 2 given (distinct) cells share a row, column, or region?
+    pub(crate) fn sees(&self, a: Coord, b: Coord) -> bool {
+        a != b
+            && (a.row == b.row
+                || a.col == b.col
+                || self.kind.index(&self.size, a) == self.kind.index(&self.size, b))
+    }
+
     /// Does any peer of the cell at `coord` hold the given `value`?
     fn sees_value(&self, coord: Coord, value: u8) -> bool {
         self.peers(coord)
@@ -178,7 +184,7 @@ impl Board {
             && coord.col < max_cells
             && note < max_cells as u8
             && let Cell::Notes(notes) = &mut self.grid[coord.row][coord.col]
-            && !notes.contains(&note)
+            && !notes.contains(note)
         {
             notes.insert(note);
         }
@@ -199,18 +205,16 @@ impl Board {
             && note < max_cells as u8
             && let Cell::Notes(notes) = &mut self.grid[coord.row][coord.col]
         {
-            notes.retain(|&n| n != note);
+            notes.remove(note);
         }
     }
 }
 
 #[cfg(test)]
 mod test {
-    use std::collections::HashSet;
-
     use crate::{
         Board,
-        cell::{Cell, Coord},
+        cell::{Cell, Coord, Notes},
     };
 
     #[test]
@@ -235,20 +239,20 @@ mod test {
             },
         ) {
             let notes = board.grid[coord.row][coord.col].get_notes().unwrap();
-            assert!(!notes.contains(&(valid as u8)));
+            assert!(!notes.contains(valid as u8));
         }
         // check note for other cells in the same row
         for (i, cell) in board.grid[valid].iter().enumerate() {
             if i != valid {
                 let notes = cell.get_notes().unwrap();
-                assert!(!notes.contains(&(valid as u8)));
+                assert!(!notes.contains(valid as u8));
             }
         }
         // check note for other cells in the same column
         for i in 0..board.size.max_cells() as usize {
             if i != valid {
                 let notes = board.grid[i][valid].get_notes().unwrap();
-                assert!(!notes.contains(&(valid as u8)));
+                assert!(!notes.contains(valid as u8));
             }
         }
     }
@@ -286,7 +290,7 @@ mod test {
             for (col, value) in row_values.iter().enumerate() {
                 let notes = &board.grid[row][col].get_notes().unwrap();
                 println!("({row}, {col}) notes: {notes:?}");
-                assert!(notes.contains(value));
+                assert!(notes.contains(*value));
             }
         }
     }
@@ -330,10 +334,10 @@ mod test {
         // so first clear the notes in the cell.
         board.clear_note(coord, valid as u8);
         let notes = &board.grid[valid][valid].get_notes().unwrap();
-        assert!(!notes.contains(&(valid as u8)));
+        assert!(!notes.contains(valid as u8));
         board.set_note(coord, valid as u8);
         let notes = &board.grid[valid][valid].get_notes().unwrap();
-        assert!(notes.contains(&(valid as u8)));
+        assert!(notes.contains(valid as u8));
     }
 
     #[test]
@@ -391,7 +395,7 @@ mod test {
         // notes are auto-populated by Board::default()
         assert_eq!(
             board.grid[valid][valid],
-            Cell::Notes(HashSet::from_iter(0..board.size.max_cells()))
+            Cell::Notes(Notes::all(board.size.max_cells()))
         );
     }
 }
