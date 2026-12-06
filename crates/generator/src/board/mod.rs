@@ -136,7 +136,7 @@ impl Board {
 
     /// Get all unique cells that share a row, column, or region with `coord`
     /// (excluding `coord` itself).
-    fn peers(&self, coord: Coord) -> HashSet<Coord> {
+    pub(crate) fn peers(&self, coord: Coord) -> HashSet<Coord> {
         let max_cells = self.size.max_cells() as usize;
         // `siblings()` already excludes `coord`
         let mut peers: HashSet<Coord> = self.kind.siblings(&self.size, coord).into_iter().collect();

@@ -6,7 +6,7 @@ use rand::seq::SliceRandom;
 
 use crate::{
     Board, Coord, Strategy,
-    solve::{HiddenSets, HiddenSingles, NakedSingles, RegionLineReduction},
+    solve::{HiddenSets, HiddenSingles, NakedSingles, RegionLineReduction, XWing, YWing},
 };
 
 /// The difficulty levels for a sudoku puzzle.
@@ -36,6 +36,12 @@ impl Difficulty {
             changed = true;
         }
         if HiddenSets::DIFFICULTY_LEVEL <= *self && HiddenSets::apply(board) {
+            changed = true;
+        }
+        if XWing::DIFFICULTY_LEVEL <= *self && XWing::apply(board) {
+            changed = true;
+        }
+        if YWing::DIFFICULTY_LEVEL <= *self && YWing::apply(board) {
             changed = true;
         }
         changed
@@ -189,5 +195,55 @@ mod test {
     #[test]
     fn hard_puzzle() {
         assert_puzzle(Difficulty::Hard);
+    }
+
+    #[test]
+    fn expert_puzzle() {
+        assert_puzzle(Difficulty::Expert);
+    }
+
+    fn has_note(board: &Board, row: usize, col: usize, candidate: u8) -> bool {
+        board
+            .get_cell(Coord { row, col })
+            .and_then(|c| c.get_notes())
+            .is_some_and(|n| n.contains(&candidate))
+    }
+
+    /// A board where candidate 0 forms an X-Wing in rows 1 and 5 (columns 2 and 6).
+    fn x_wing_board() -> Board {
+        let mut board = Board::default();
+        for row in [1, 5] {
+            for col in [0, 1, 3, 4, 5, 7, 8] {
+                board.clear_note(Coord { row, col }, 0);
+            }
+        }
+        board
+    }
+
+    /// A board where (0, 0) is a Y-Wing pivot with pincers at (0, 5) and (5, 0).
+    fn y_wing_board() -> Board {
+        let mut board = Board::default();
+        for (row, col, notes) in [(0, 0, [1, 2]), (0, 5, [1, 3]), (5, 0, [2, 3])] {
+            board.grid[row][col] = Cell::Notes(notes.into_iter().collect());
+        }
+        board
+    }
+
+    #[test]
+    fn x_wing_is_hard() {
+        let mut board = x_wing_board();
+        while Difficulty::Medium.assess(&mut board) {}
+        assert!(has_note(&board, 0, 2, 0));
+        while Difficulty::Hard.assess(&mut board) {}
+        assert!(!has_note(&board, 0, 2, 0));
+    }
+
+    #[test]
+    fn y_wing_is_expert() {
+        let mut board = y_wing_board();
+        while Difficulty::Hard.assess(&mut board) {}
+        assert!(has_note(&board, 5, 5, 3));
+        while Difficulty::Expert.assess(&mut board) {}
+        assert!(!has_note(&board, 5, 5, 3));
     }
 }

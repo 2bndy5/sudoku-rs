@@ -2,7 +2,9 @@ mod difficulty;
 mod strategy;
 use crate::{Board, Cell, Coord};
 pub use difficulty::Difficulty;
-pub use strategy::{HiddenSets, HiddenSingles, NakedSingles, RegionLineReduction, Strategy};
+pub use strategy::{
+    HiddenSets, HiddenSingles, NakedSingles, RegionLineReduction, Strategy, XWing, YWing,
+};
 
 impl Board {
     /// Does the board have any unfilled cells with empty notes?
