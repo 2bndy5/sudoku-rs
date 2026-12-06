@@ -1,5 +1,5 @@
 use super::Strategy;
-use crate::{Board, Cell, Coord, Difficulty};
+use crate::{Board, Cell, Difficulty, LineKind};
 
 pub struct XWing;
 
@@ -10,62 +10,37 @@ impl XWing {
     /// "cover" lines. Otherwise, the roles are swapped.
     fn apply_oriented(board: &mut Board, rows: bool) -> bool {
         let max_cells = board.size.max_cells() as usize;
-        let coord = |base: usize, cover: usize| {
+        let line = |index: usize| {
             if rows {
-                Coord {
-                    row: base,
-                    col: cover,
-                }
+                LineKind::Row(index)
             } else {
-                Coord {
-                    row: cover,
-                    col: base,
-                }
+                LineKind::Column(index)
             }
         };
+        // positions[base][candidate] is a bit mask of cover lines
+        let positions: Vec<_> = (0..max_cells)
+            .map(|base| line(base).candidate_positions(board))
+            .collect();
         let mut any_changed = false;
-        for candidate in 0..max_cells as u8 {
-            // For each base line, find the cover positions where `candidate` is possible.
-            // Only lines with exactly 2 positions can form an X-Wing.
-            let mut pairs: Vec<(usize, [usize; 2])> = Vec::new();
-            for base in 0..max_cells {
-                let mut count = 0;
-                let mut positions = [0; 2];
-                for cover in 0..max_cells {
-                    let c = coord(base, cover);
-                    if board.grid[c.row][c.col]
-                        .get_notes()
-                        .is_some_and(|n| n.contains(&candidate))
-                    {
-                        if count < 2 {
-                            positions[count] = cover;
-                        }
-                        count += 1;
-                        if count > 2 {
-                            break;
-                        }
-                    }
+        for (base_a, masks) in positions.iter().enumerate() {
+            for (candidate, &mask) in masks.iter().enumerate().take(max_cells) {
+                // Only lines with exactly 2 positions can form an X-Wing.
+                if mask.count_ones() != 2 {
+                    continue;
                 }
-                if count == 2 {
-                    pairs.push((base, positions));
-                }
-            }
-
-            for (i, (base_a, covers)) in pairs.iter().enumerate() {
-                for (base_b, other_covers) in &pairs[i + 1..] {
-                    if covers != other_covers {
+                for base_b in base_a + 1..max_cells {
+                    if positions[base_b][candidate] != mask {
                         continue;
                     }
                     // `candidate` must be in one of the 2 cover lines in each base line,
                     // so it can be removed from all other cells in the cover lines.
-                    for cover in covers {
-                        for base in 0..max_cells {
-                            if base == *base_a || base == *base_b {
-                                continue;
-                            }
-                            let c = coord(base, *cover);
-                            if let Cell::Notes(notes) = &mut board.grid[c.row][c.col]
-                                && notes.remove(&candidate)
+                    for base in (0..max_cells).filter(|&b| b != base_a && b != base_b) {
+                        if positions[base][candidate] & mask == 0 {
+                            continue; // nothing to eliminate in this base line
+                        }
+                        for coord in line(base).coords(mask) {
+                            if let Cell::Notes(notes) = &mut board.grid[coord.row][coord.col]
+                                && notes.remove(candidate as u8)
                             {
                                 any_changed = true;
                             }
@@ -120,7 +95,7 @@ mod test {
         board
             .get_cell(Coord { row, col })
             .and_then(|c| c.get_notes())
-            .is_some_and(|n| n.contains(&candidate))
+            .is_some_and(|n| n.contains(candidate))
     }
 
     #[test]

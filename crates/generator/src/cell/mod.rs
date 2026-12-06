@@ -1,6 +1,8 @@
-use std::{collections::HashSet, fmt::Display};
+use std::fmt::Display;
 mod finder;
 pub use finder::{Cardinal, CoordWalker};
+mod notes;
+pub use notes::{Notes, NotesIter};
 
 pub(crate) enum ValidatedCell {
     Dupe,
@@ -17,7 +19,7 @@ pub enum Cell {
     /// The notes for an empty cell.
     ///
     /// These are the possible candidates that could go in the [`Cell::Value`].
-    Notes(HashSet<u8>),
+    Notes(Notes),
 }
 
 impl Cell {
@@ -50,7 +52,7 @@ impl Cell {
     }
 
     /// Transforms a [`Cell::Notes`] (by reference) into an [`Option`]
-    pub fn get_notes(&self) -> Option<&HashSet<u8>> {
+    pub fn get_notes(&self) -> Option<&Notes> {
         match self {
             Cell::Notes(notes) => Some(notes),
             Cell::Value(_) => None,
@@ -102,9 +104,7 @@ impl Display for Coord {
 
 #[cfg(test)]
 mod test {
-    use std::collections::HashSet;
-
-    use super::Cell;
+    use super::{Cell, Notes};
     #[test]
     fn no_notes() {
         let cell = Cell::Value(5);
@@ -114,7 +114,7 @@ mod test {
 
     #[test]
     fn is_none() {
-        let cell = Cell::Notes(HashSet::new());
+        let cell = Cell::Notes(Notes::new());
         assert!(cell.get_value().is_none());
         assert!(cell.get_notes().is_some());
     }
@@ -128,7 +128,7 @@ mod test {
 
     #[test]
     fn is_notes() {
-        let cell = Cell::Notes(HashSet::from_iter([1, 2, 3]));
+        let cell = Cell::Notes(Notes::from_iter([1, 2, 3]));
         assert!(cell.is_notes());
         assert!(!cell.is_value());
     }

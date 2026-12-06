@@ -206,7 +206,7 @@ mod test {
         board
             .get_cell(Coord { row, col })
             .and_then(|c| c.get_notes())
-            .is_some_and(|n| n.contains(&candidate))
+            .is_some_and(|n| n.contains(candidate))
     }
 
     /// A board where candidate 0 forms an X-Wing in rows 1 and 5 (columns 2 and 6).

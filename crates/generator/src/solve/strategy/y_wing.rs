@@ -10,7 +10,7 @@ impl YWing {
         if notes.len() != 2 {
             return None;
         }
-        let mut it = notes.iter().copied();
+        let mut it = notes.iter();
         // safe to unwrap() because there are exactly 2 notes
         let (a, b) = (it.next().unwrap(), it.next().unwrap());
         Some(if a < b { [a, b] } else { [b, a] })
@@ -66,7 +66,7 @@ impl Strategy for YWing {
                             if board.sees(coord, x_pincer)
                                 && board.sees(coord, y_pincer)
                                 && let Cell::Notes(notes) = &mut board.grid[row][col]
-                                && notes.remove(&z)
+                                && notes.remove(z)
                             {
                                 any_changed = true;
                             }
@@ -81,20 +81,18 @@ impl Strategy for YWing {
 
 #[cfg(test)]
 mod test {
-    use std::collections::HashSet;
-
     use super::{Strategy, YWing};
     use crate::{Board, Cell, Coord};
 
     fn set_notes(board: &mut Board, row: usize, col: usize, notes: &[u8]) {
-        board.grid[row][col] = Cell::Notes(HashSet::from_iter(notes.iter().copied()));
+        board.grid[row][col] = Cell::Notes(notes.iter().copied().collect());
     }
 
     fn has_note(board: &Board, row: usize, col: usize, candidate: u8) -> bool {
         board
             .get_cell(Coord { row, col })
             .and_then(|c| c.get_notes())
-            .is_some_and(|n| n.contains(&candidate))
+            .is_some_and(|n| n.contains(candidate))
     }
 
     #[test]
