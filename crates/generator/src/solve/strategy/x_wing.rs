@@ -29,16 +29,25 @@ impl XWing {
             // Only lines with exactly 2 positions can form an X-Wing.
             let mut pairs: Vec<(usize, [usize; 2])> = Vec::new();
             for base in 0..max_cells {
-                let positions: Vec<usize> = (0..max_cells)
-                    .filter(|&cover| {
-                        let c = coord(base, cover);
-                        board.grid[c.row][c.col]
-                            .get_notes()
-                            .is_some_and(|n| n.contains(&candidate))
-                    })
-                    .collect();
-                if let [a, b] = positions[..] {
-                    pairs.push((base, [a, b]));
+                let mut count = 0;
+                let mut positions = [0; 2];
+                for cover in 0..max_cells {
+                    let c = coord(base, cover);
+                    if board.grid[c.row][c.col]
+                        .get_notes()
+                        .is_some_and(|n| n.contains(&candidate))
+                    {
+                        if count < 2 {
+                            positions[count] = cover;
+                        }
+                        count += 1;
+                        if count > 2 {
+                            break;
+                        }
+                    }
+                }
+                if count == 2 {
+                    pairs.push((base, positions));
                 }
             }
 

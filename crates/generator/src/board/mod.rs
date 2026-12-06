@@ -136,7 +136,7 @@ impl Board {
 
     /// Get all unique cells that share a row, column, or region with `coord`
     /// (excluding `coord` itself).
-    pub(crate) fn peers(&self, coord: Coord) -> HashSet<Coord> {
+    fn peers(&self, coord: Coord) -> HashSet<Coord> {
         let max_cells = self.size.max_cells() as usize;
         // `siblings()` already excludes `coord`
         let mut peers: HashSet<Coord> = self.kind.siblings(&self.size, coord).into_iter().collect();
@@ -155,6 +155,14 @@ impl Board {
             }
         }
         peers
+    }
+
+    /// Do the 2 given (distinct) cells share a row, column, or region?
+    pub(crate) fn sees(&self, a: Coord, b: Coord) -> bool {
+        a != b
+            && (a.row == b.row
+                || a.col == b.col
+                || self.kind.index(&self.size, a) == self.kind.index(&self.size, b))
     }
 
     /// Does any peer of the cell at `coord` hold the given `value`?

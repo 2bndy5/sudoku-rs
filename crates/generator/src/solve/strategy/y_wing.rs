@@ -39,31 +39,34 @@ impl Strategy for YWing {
     /// must be `Z`. Thus, `Z` can be removed from any cell that sees both pincers.
     fn apply(board: &mut Board) -> bool {
         let max_cells = board.size.max_cells() as usize;
+        let bi_values: Vec<(Coord, [u8; 2])> = (0..max_cells)
+            .flat_map(|row| (0..max_cells).map(move |col| Coord { row, col }))
+            .filter_map(|coord| Some((coord, Self::bi_value(board, coord)?)))
+            .collect();
         let mut any_changed = false;
-        for row in 0..max_cells {
-            for col in 0..max_cells {
-                let pivot = Coord { row, col };
-                let Some([x, y]) = Self::bi_value(board, pivot) else {
+        for &(pivot, [x, y]) in &bi_values {
+            // pincers sharing candidate `x` or `y` with the pivot (paired with `z`)
+            let mut x_pincers = Vec::new();
+            let mut y_pincers = Vec::new();
+            for &(pincer, candidates) in &bi_values {
+                if !board.sees(pivot, pincer) {
                     continue;
-                };
-                // pincers sharing candidate `x` or `y` with the pivot (keyed by `z`)
-                let mut x_pincers = Vec::new();
-                let mut y_pincers = Vec::new();
-                for peer in board.peers(pivot) {
-                    if let Some(pincer) = Self::bi_value(board, peer) {
-                        if let Some(z) = Self::pincer_candidate([x, y], x, pincer) {
-                            x_pincers.push((peer, z));
-                        } else if let Some(z) = Self::pincer_candidate([x, y], y, pincer) {
-                            y_pincers.push((peer, z));
-                        }
-                    }
                 }
-                for (x_pincer, z) in &x_pincers {
-                    for (y_pincer, _) in y_pincers.iter().filter(|(_, other)| other == z) {
-                        let y_peers = board.peers(*y_pincer);
-                        for coord in board.peers(*x_pincer).intersection(&y_peers) {
-                            if let Cell::Notes(notes) = &mut board.grid[coord.row][coord.col]
-                                && notes.remove(z)
+                if let Some(z) = Self::pincer_candidate([x, y], x, candidates) {
+                    x_pincers.push((pincer, z));
+                } else if let Some(z) = Self::pincer_candidate([x, y], y, candidates) {
+                    y_pincers.push((pincer, z));
+                }
+            }
+            for &(x_pincer, z) in &x_pincers {
+                for &(y_pincer, _) in y_pincers.iter().filter(|(_, other)| *other == z) {
+                    for row in 0..max_cells {
+                        for col in 0..max_cells {
+                            let coord = Coord { row, col };
+                            if board.sees(coord, x_pincer)
+                                && board.sees(coord, y_pincer)
+                                && let Cell::Notes(notes) = &mut board.grid[row][col]
+                                && notes.remove(&z)
                             {
                                 any_changed = true;
                             }
