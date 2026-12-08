@@ -21,6 +21,21 @@ self.addEventListener("activate", (event) => {
   );
 });
 
+// The page fetches its hashed wasm/js/css before this worker controls it,
+// so it sends us those URLs once we are ready (see index.html).
+self.addEventListener("message", (event) => {
+  const urls = event.data && event.data.type === "precache" ? event.data.urls : null;
+  if (!Array.isArray(urls)) return;
+  const sameOrigin = urls.filter((u) => {
+    try {
+      return new URL(u).origin === self.location.origin;
+    } catch {
+      return false;
+    }
+  });
+  event.waitUntil(caches.open(CACHE).then((c) => c.addAll(sameOrigin)));
+});
+
 self.addEventListener("fetch", (event) => {
   const req = event.request;
   const url = new URL(req.url);

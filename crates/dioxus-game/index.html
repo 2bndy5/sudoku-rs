@@ -14,7 +14,19 @@
         <script>
             if ("serviceWorker" in navigator && location.protocol !== "file:") {
                 window.addEventListener("load", () => {
-                    navigator.serviceWorker.register("./sw.js").catch((e) => console.warn("SW registration failed", e));
+                    navigator.serviceWorker
+                        .register("./sw.js")
+                        .then(() => navigator.serviceWorker.ready)
+                        .then((reg) => {
+                            // Hand the worker the assets this page already loaded,
+                            // so the very first visit works offline.
+                            const urls = performance
+                                .getEntriesByType("resource")
+                                .map((e) => e.name)
+                                .filter((u) => new URL(u).origin === location.origin);
+                            reg.active && reg.active.postMessage({ type: "precache", urls });
+                        })
+                        .catch((e) => console.warn("SW registration failed", e));
                 });
             }
         </script>
