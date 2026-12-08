@@ -1,5 +1,6 @@
 use dioxus::prelude::*;
 
+mod game;
 mod platform;
 
 const MAIN_CSS: Asset = asset!("/assets/main.css");
