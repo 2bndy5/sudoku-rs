@@ -41,7 +41,10 @@ fn generate_board(
 
     // Generate a complete solved board
     let mut solution = Board::new(&BoardSize::X9, RegionKind::Regular);
-    solution.generate();
+    if !solution.generate() {
+        // Remain in the loading state so this system retries with a fresh board.
+        return;
+    }
 
     // Create the puzzle with cells cleared based on difficulty
     let puzzle = difficulty.make_puzzle(&solution);
@@ -67,11 +70,11 @@ impl Plugin for LoadingPlugin {
                 0.1,
                 TimerMode::Repeating,
             )))
+            .add_systems(OnEnter(GameState::Loading), load_animation)
             .add_systems(
-                OnEnter(GameState::Loading),
-                (load_animation, generate_board).chain(),
-            )
-            .add_systems(Update, populate_grid.run_if(in_state(GameState::Loading)));
+                Update,
+                (generate_board, populate_grid).run_if(in_state(GameState::Loading)),
+            );
     }
 }
 

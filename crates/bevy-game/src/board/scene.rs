@@ -3,6 +3,7 @@ use bevy::prelude::*;
 
 use super::GameState;
 use crate::board::cache::{AppCache, CachedPuzzle};
+use crate::board::fonts::{FontHandles, FontSetting};
 use crate::board::inputs::{InputsPlugin, spawn_input_panel};
 use sudoku_gen::{Cell, Coord};
 
@@ -25,7 +26,12 @@ impl Plugin for GameScenePlugin {
 }
 
 /// Setup the game scene with responsive layout
-fn setup_game_scene(mut commands: Commands, cache: Res<AppCache>) {
+fn setup_game_scene(
+    mut commands: Commands,
+    cache: Res<AppCache>,
+    font_handles: Res<FontHandles>,
+    font_settings: Res<FontSetting>,
+) {
     // Only render if there is a cached puzzle in memory
     if let Some(cached_puzzle) = cache.unfinished_game.as_ref() {
         // Main game container - responsive
@@ -36,20 +42,20 @@ fn setup_game_scene(mut commands: Commands, cache: Res<AppCache>) {
                 Node {
                     width: Val::Percent(100.0),
                     height: Val::Percent(100.0),
-                    flex_direction: FlexDirection::Row, // Start with landscape
-                    justify_content: JustifyContent::SpaceEvenly,
+                    flex_direction: FlexDirection::Column, // Start with portrait (according to window default resolution)
+                    justify_content: JustifyContent::FlexStart,
                     align_items: AlignItems::Center,
-                    padding: UiRect::all(Val::Px(10.0)),
+                    padding: UiRect::all(Val::Px(30.0)),
                     ..Default::default()
                 },
                 BackgroundColor(Color::srgb(0.1, 0.1, 0.1)),
             ))
             .with_children(|parent| {
                 // Sudoku Board
-                spawn_game_board(parent, cached_puzzle);
+                spawn_game_board(parent, cached_puzzle, &font_handles, &font_settings);
                 let max_cells = cached_puzzle.puzzle.size.max_cells();
                 // Input Controls Panel
-                spawn_input_panel(parent, max_cells);
+                spawn_input_panel(parent, max_cells, &font_handles, &font_settings);
             });
     }
 }
@@ -58,30 +64,37 @@ fn setup_game_scene(mut commands: Commands, cache: Res<AppCache>) {
 fn spawn_game_board(
     parent: &mut RelatedSpawnerCommands<'_, bevy::prelude::ChildOf>,
     cached_puzzle: &CachedPuzzle,
+    font_handles: &Res<FontHandles>,
+    font_settings: &Res<FontSetting>,
 ) {
     let max_cells = cached_puzzle.puzzle.size.max_cells();
     parent
         .spawn((
             GameBoard,
             Node {
-                width: Val::Px(400.0),
-                height: Val::Px(400.0),
+                width: Val::VMin(80.0),
+                height: Val::VMin(80.0),
                 display: Display::Grid,
                 grid_template_columns: RepeatedGridTrack::flex(max_cells as u16, 1.0),
                 grid_template_rows: RepeatedGridTrack::flex(max_cells as u16, 1.0),
                 aspect_ratio: Some(1.0),
-                // border_radius: BorderRadius::all(Val::Px(4.0)),
-                // border: UiRect::all(Val::Px(2.0)),
                 ..Default::default()
             },
             // BorderColor::all(Color::srgb(0.2, 0.2, 0.2)),
         ))
         .with_children(|board| {
             let region_colors = generate_region_colors(max_cells as usize);
+            let font_handle =
+                FontSource::Handle(font_handles.mapping[font_settings.selected].clone());
             for row in 0..max_cells as usize {
                 for col in 0..max_cells as usize {
                     let cell_text = match cached_puzzle.puzzle.get_cell(Coord { row, col }) {
-                        Some(Cell::Value(val)) => (val + 1).to_string(), // Convert 0-indexed to 1-indexed
+                        Some(Cell::Value(val)) => {
+                            // Convert 0-indexed to 1-indexed if board's max_cells is > 9
+                            let display_val = if max_cells > 9 { *val } else { *val + 1 };
+                            // all digits are considered hexadecimal, especially for boards larger than 9x9
+                            format!("{display_val:X}")
+                        }
                         _ => String::new(),
                     };
 
@@ -101,11 +114,11 @@ fn spawn_game_board(
                         .spawn((
                             Node {
                                 width: Val::Percent(100.0),
-                                height: Val::Percent(100.0),
+                                // height: Val::Percent(100.0),
                                 justify_content: JustifyContent::Center,
                                 align_items: AlignItems::Center,
                                 border: UiRect::all(Val::Px(2.0)),
-                                // border_radius: BorderRadius::all(Val::Px(4.0)),
+                                aspect_ratio: Some(1.0),
                                 ..Default::default()
                             },
                             BorderColor {
@@ -121,7 +134,7 @@ fn spawn_game_board(
                                             Some(idx) if idx != region_index => {
                                                 region_bg_color.to_owned()
                                             }
-                                            _ => region_bg_color.with_alpha(0.35),
+                                            _ => region_bg_color.with_alpha(0.2),
                                         }
                                     }
                                 },
@@ -137,7 +150,7 @@ fn spawn_game_board(
                                             Some(idx) if idx != region_index => {
                                                 region_bg_color.to_owned()
                                             }
-                                            _ => region_bg_color.with_alpha(0.35),
+                                            _ => region_bg_color.with_alpha(0.2),
                                         }
                                     }
                                 },
@@ -153,7 +166,7 @@ fn spawn_game_board(
                                             Some(idx) if idx != region_index => {
                                                 region_bg_color.to_owned()
                                             }
-                                            _ => region_bg_color.with_alpha(0.35),
+                                            _ => region_bg_color.with_alpha(0.2),
                                         }
                                     }
                                 },
@@ -169,18 +182,19 @@ fn spawn_game_board(
                                             Some(idx) if idx != region_index => {
                                                 region_bg_color.to_owned()
                                             }
-                                            _ => region_bg_color.with_alpha(0.35),
+                                            _ => region_bg_color.with_alpha(0.2),
                                         }
                                     }
                                 },
                             },
-                            BackgroundColor(region_bg_color.with_alpha(0.15)),
+                            BackgroundColor(region_bg_color.with_alpha(0.05)),
                             Button,
                         ))
                         .with_child((
                             Text::new(cell_text),
                             TextFont {
-                                font_size: FontSize::Px(24.0),
+                                font: font_handle.clone(),
+                                font_size: FontSize::VMin((80.0 / max_cells as f32) - 2.0),
                                 ..Default::default()
                             },
                             TextColor(Color::WHITE),

@@ -57,9 +57,9 @@ fn setup_splash(mut commands: Commands) {
                 },
             ));
         });
-    commands.insert_resource(SplashTimer(Timer::from_seconds(3.0, TimerMode::Once)));
+    commands.insert_resource(SplashTimer(Timer::from_seconds(1.1, TimerMode::Once)));
     commands.insert_resource(LoadingAnimationInterval(Timer::from_seconds(
-        0.2,
+        0.1,
         TimerMode::Repeating,
     )));
 }

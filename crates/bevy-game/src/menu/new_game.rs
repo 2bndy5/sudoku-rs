@@ -5,7 +5,10 @@ use super::{
     AppState, BackButton, ButtonBgBundle, ButtonTextBundle, MenuState, button_select,
     menu_screen_root,
 };
-use crate::board::GameState;
+use crate::board::{
+    GameState,
+    fonts::{FontHandles, FontSetting},
+};
 
 /// Resource to store the currently selected difficulty for a new game.
 #[derive(Resource, Clone, Copy)]
@@ -32,11 +35,11 @@ impl DifficultyOptions {
         }
     }
 
-    fn spawn(self, node: &mut RelatedSpawnerCommands<'_, ChildOf>) {
+    fn spawn(self, node: &mut RelatedSpawnerCommands<'_, ChildOf>, font_handle: &FontSource) {
         let label = self.as_str();
         node.spawn((ButtonBgBundle::default(), DifficultySelector(self)))
             .with_children(|b| {
-                b.spawn(ButtonTextBundle::new(label));
+                b.spawn(ButtonTextBundle::new(label, font_handle));
             });
     }
 }
@@ -66,7 +69,12 @@ impl Plugin for NewGamePlugin {
     }
 }
 
-fn setup_new_game_menu(mut commands: Commands) {
+fn setup_new_game_menu(
+    mut commands: Commands,
+    font_handles: Res<FontHandles>,
+    font_settings: Res<FontSetting>,
+) {
+    let font_handle = FontSource::Handle(font_handles.mapping[font_settings.selected].clone());
     // Setup the new game menu UI here
     commands
         .spawn((DespawnOnExit(MenuState::NewGame), menu_screen_root()))
@@ -92,13 +100,13 @@ fn setup_new_game_menu(mut commands: Commands) {
                     },
                     TextColor(Color::WHITE),
                 ));
-                DifficultyOptions::Easy.spawn(parent);
-                DifficultyOptions::Medium.spawn(parent);
-                DifficultyOptions::Hard.spawn(parent);
-                DifficultyOptions::Expert.spawn(parent);
+                DifficultyOptions::Easy.spawn(parent, &font_handle);
+                DifficultyOptions::Medium.spawn(parent, &font_handle);
+                DifficultyOptions::Hard.spawn(parent, &font_handle);
+                DifficultyOptions::Expert.spawn(parent, &font_handle);
                 parent
                     .spawn((ButtonBgBundle::default(), BackButton))
-                    .with_child(ButtonTextBundle::new("Back"));
+                    .with_child(ButtonTextBundle::new("Back", &font_handle));
             });
         });
 }

@@ -1,6 +1,8 @@
 use bevy::prelude::*;
 pub mod cache;
 pub use cache::CachePlugin;
+pub mod fonts;
+pub use fonts::FontsPlugin;
 pub mod loading;
 pub use loading::LoadingPlugin;
 pub mod scene;

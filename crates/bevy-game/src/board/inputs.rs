@@ -2,9 +2,10 @@ use bevy::prelude::*;
 use bevy::{ecs::relationship::RelatedSpawnerCommands, window::WindowResized};
 
 use crate::board::cache::AppCache;
+use crate::board::fonts::{FontHandles, FontSetting, MATERIAL_SYMBOLS_KEY};
 
 use super::GameState;
-use super::scene::ResponsiveLayout;
+use super::scene::{GameBoard, ResponsiveLayout};
 
 const LANDSCAPE_THRESHOLD: f32 = 1.2; // aspect ratio threshold (width/height)
 
@@ -43,17 +44,21 @@ impl Plugin for InputsPlugin {
     }
 }
 
-/// Spawn the input controls panel
+/// Spawn the input controls panel.
 pub fn spawn_input_panel(
     parent: &mut RelatedSpawnerCommands<'_, bevy::prelude::ChildOf>,
     max_cells: u8,
+    font_handles: &Res<FontHandles>,
+    font_settings: &Res<FontSetting>,
 ) {
     parent
         .spawn((
             InputPanel,
             Node {
-                flex_direction: FlexDirection::Row, // Default to vertical for landscape
-                justify_content: JustifyContent::Center,
+                height: Val::VMin(20.0),
+                width: Val::Percent(100.0),
+                flex_direction: FlexDirection::Column, // Default to portrait
+                justify_content: JustifyContent::FlexStart,
                 align_items: AlignItems::Center,
                 padding: UiRect::all(Val::Px(20.0)),
                 row_gap: Val::Px(15.0),
@@ -62,27 +67,36 @@ pub fn spawn_input_panel(
             },
         ))
         .with_children(|panel| {
+            let font_handle =
+                FontSource::Handle(font_handles.mapping[font_settings.selected].clone());
             // Number grid
-            spawn_number_grid(panel, max_cells);
+            spawn_number_grid(panel, max_cells, font_handle);
+            let symbol_font =
+                FontSource::Handle(font_handles.mapping[MATERIAL_SYMBOLS_KEY].clone());
             // Action buttons
-            spawn_action_buttons(panel);
+            spawn_action_buttons(panel, symbol_font);
         });
 }
 
 /// Spawn the number grid (responsive grid layout)
+///
+/// Initial layout will be portrait because of window default resolution.
 fn spawn_number_grid(
     panel: &mut RelatedSpawnerCommands<'_, bevy::prelude::ChildOf>,
     max_cells: u8,
+    font_handle: FontSource,
 ) {
     panel
         .spawn((
             NumberGrid,
             Node {
                 display: Display::Grid,
-                grid_template_columns: RepeatedGridTrack::max_content(2),
-                grid_template_rows: RepeatedGridTrack::max_content(
-                    (max_cells as f32 / 2.0).ceil() as u16
+                grid_template_columns: RepeatedGridTrack::max_content(
+                    (max_cells as f32 / 2.0).ceil() as u16,
                 ),
+                grid_template_rows: RepeatedGridTrack::max_content(2),
+                column_gap: Val::Px(5.0),
+                row_gap: Val::Px(5.0),
                 ..Default::default()
             },
         ))
@@ -93,18 +107,30 @@ fn spawn_number_grid(
                 (0, max_cells)
             };
             for num in start..end {
-                spawn_button(grid, &format!("{}", num), InputAction::Number(num));
+                spawn_button(
+                    grid,
+                    &format!("{}", num),
+                    InputAction::Number(num),
+                    font_handle.clone(),
+                );
             }
         });
 }
 
-/// Spawn the action buttons container (responsive flex layout)
-fn spawn_action_buttons(panel: &mut RelatedSpawnerCommands<'_, bevy::prelude::ChildOf>) {
+/// Spawn the action buttons container (responsive flex layout).
+///
+/// Each button label is a single Material Symbols Rounded codepoint.  The
+/// symbol font is applied later by [`apply_action_button_font`] via the
+/// [`ActionButtonText`] marker component.
+fn spawn_action_buttons(
+    panel: &mut RelatedSpawnerCommands<'_, bevy::prelude::ChildOf>,
+    font_handle: FontSource,
+) {
     panel
         .spawn((
             ActionButtonsContainer,
             Node {
-                flex_direction: FlexDirection::Column, // Default to landscape
+                flex_direction: FlexDirection::Row, // Default to portrait
                 justify_content: JustifyContent::Center,
                 align_items: AlignItems::Center,
                 column_gap: Val::Px(5.0),
@@ -113,41 +139,75 @@ fn spawn_action_buttons(panel: &mut RelatedSpawnerCommands<'_, bevy::prelude::Ch
             },
         ))
         .with_children(|container| {
-            spawn_button(container, "Undo", InputAction::Undo);
-            spawn_button(container, "Erase", InputAction::Erase);
-            spawn_button(container, "Pencil", InputAction::PencilMode);
-            spawn_button(container, "Hint", InputAction::Hint);
-            spawn_button(container, "Check", InputAction::Check);
+            // Labels are Material Symbols Rounded code points:
+            //   undo               U+E166
+            //   delete_forever     U+E92B
+            //   edit               U+E3C9
+            //   lightbulb          U+E0F0
+            //   check_circle       U+E86C
+            spawn_button(
+                container,
+                "\u{E166}",
+                InputAction::Undo,
+                font_handle.clone(),
+            );
+            spawn_button(
+                container,
+                "\u{E92B}",
+                InputAction::Erase,
+                font_handle.clone(),
+            );
+            spawn_button(
+                container,
+                "\u{E3C9}",
+                InputAction::PencilMode,
+                font_handle.clone(),
+            );
+            spawn_button(
+                container,
+                "\u{E0F0}",
+                InputAction::Hint,
+                font_handle.clone(),
+            );
+            spawn_button(
+                container,
+                "\u{E86C}",
+                InputAction::Check,
+                font_handle.clone(),
+            );
         });
 }
 
-/// Spawn a single input button
+/// Spawn a number input button.
 fn spawn_button(
     parent: &mut RelatedSpawnerCommands<'_, bevy::prelude::ChildOf>,
     label: &str,
     action: InputAction,
+    font_handle: FontSource,
 ) {
     parent
         .spawn((
             InputButton(action),
             Button,
             Node {
-                width: Val::Px(80.0),
-                height: Val::Px(40.0),
+                // width: Val::VMin(10.0),
+                height: Val::VMin(8.5),
                 justify_content: JustifyContent::Center,
                 align_items: AlignItems::Center,
                 border_radius: BorderRadius::all(Val::Px(4.0)),
                 border: UiRect::all(Val::Px(2.0)),
+                aspect_ratio: Some(1.0),
                 ..Default::default()
             },
-            BorderColor::all(Color::srgb(0.6, 0.8, 1.0)),
-            BackgroundColor(Color::srgb(0.2, 0.4, 0.6)),
+            BorderColor::all(Color::srgb(0.4, 0.4, 0.4)),
+            BackgroundColor(Color::srgba(0.4, 0.4, 0.4, 0.2)),
         ))
         .with_children(|btn| {
             btn.spawn((
                 Text::new(label),
                 TextFont {
-                    font_size: FontSize::Px(14.0),
+                    font_size: FontSize::VMin(6.0),
+                    font: font_handle,
                     ..Default::default()
                 },
                 TextColor(Color::WHITE),
@@ -164,6 +224,7 @@ fn update_responsive_layout(
     mut window_event: MessageReader<WindowResized>,
     mut queries: ParamSet<(
         Query<&mut Node, With<ResponsiveLayout>>,
+        Query<&mut Node, With<GameBoard>>,
         Query<&mut Node, With<InputPanel>>,
         Query<&mut Node, With<NumberGrid>>,
         Query<&mut Node, With<ActionButtonsContainer>>,
@@ -189,19 +250,35 @@ fn update_responsive_layout(
             }
         }
 
+        let min_window_dimension = event.width.min(event.height) - 30.0;
+
+        // Update game board layout
+        if let Ok(mut board_node) = queries.p1().single_mut() {
+            // Landscape: board ideally takes 80% width
+            // Portrait: board ideally takes 80% height
+            // - 60.0 for padding (30.0 each side)
+            let max_board_dimension = min_window_dimension * 0.8;
+            board_node.width = Val::Px(max_board_dimension);
+            board_node.height = Val::Px(max_board_dimension);
+        }
+
         // Update input panel layout
-        if let Ok(mut panel_node) = queries.p1().single_mut() {
+        if let Ok(mut panel_node) = queries.p2().single_mut() {
             if is_landscape {
                 // Landscape: number grid and action buttons side-by-side (row)
                 panel_node.flex_direction = FlexDirection::Row;
+                panel_node.height = Val::Percent(100.0);
+                panel_node.width = Val::Px(min_window_dimension * 0.2);
             } else {
                 // Portrait: number grid above action buttons (column)
                 panel_node.flex_direction = FlexDirection::Column;
+                panel_node.height = Val::Px(min_window_dimension * 0.2);
+                panel_node.width = Val::Percent(100.0);
             }
         }
 
         // Update number grid layout
-        if let Ok(mut grid_node) = queries.p2().single_mut() {
+        if let Ok(mut grid_node) = queries.p3().single_mut() {
             let max_track_cells = (max_cells as f32 / 2.0).ceil() as u16;
             if is_landscape {
                 // Landscape: 2 columns, 5 rows
@@ -215,7 +292,7 @@ fn update_responsive_layout(
         }
 
         // Update action buttons layout
-        if let Ok(mut action_node) = queries.p3().single_mut() {
+        if let Ok(mut action_node) = queries.p4().single_mut() {
             if is_landscape {
                 // Landscape: buttons in a column
                 action_node.flex_direction = FlexDirection::Column;

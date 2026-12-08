@@ -13,11 +13,15 @@ words:
   - Doherty
   - egui
   - fieldset
+  - fira
   - fract
+  - fraunces
   - frontends
   - getrandom
   - gloo
+  - grotesk
   - hexdigit
+  - kode
   - hostable
   - jigsaw
   - lcols
@@ -25,12 +29,15 @@ words:
   - lrows
   - navigations
   - nextest
+  - piazzolla
   - nurfile
   - onchange
   - onclick
   - pcols
   - precaches
   - rngs
+  - roboto
+  - ruhl
   - rustup
   - serde
   - Slint

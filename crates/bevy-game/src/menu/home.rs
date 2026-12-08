@@ -3,7 +3,10 @@ use bevy::{ecs::relationship::RelatedSpawnerCommands, prelude::*};
 use super::{
     AppState, ButtonBgBundle, ButtonTextBundle, MenuState, button_select, menu_screen_root,
 };
-use crate::board::{GameState, cache::AppCache};
+use crate::{
+    board::fonts::{FontHandles, FontSetting},
+    board::{GameState, cache::AppCache},
+};
 
 /// Component to identify main menu's buttons.
 #[derive(Component)]
@@ -28,11 +31,11 @@ impl MenuButtonType {
         }
     }
 
-    pub fn spawn(self, node: &mut RelatedSpawnerCommands<'_, ChildOf>) {
+    pub fn spawn(self, node: &mut RelatedSpawnerCommands<'_, ChildOf>, font_handle: &FontSource) {
         let label = self.as_str();
         node.spawn((ButtonBgBundle::default(), MenuButton(self)))
             .with_children(|b| {
-                b.spawn(ButtonTextBundle::new(label));
+                b.spawn(ButtonTextBundle::new(label, font_handle));
             });
     }
 
@@ -76,17 +79,34 @@ pub struct MainMenuPlugin;
 impl Plugin for MainMenuPlugin {
     fn build(&self, app: &mut App) {
         app.init_state::<MenuState>()
-            .add_systems(OnEnter(MenuState::Main), setup)
+            .add_systems(
+                OnEnter(MenuState::Main),
+                setup.run_if(in_state(AppState::Menu)),
+            )
+            .add_systems(OnEnter(AppState::Menu), setup)
             .add_systems(
                 Update,
-                MenuButtonType::action.run_if(in_state(MenuState::Main)),
+                MenuButtonType::action
+                    .run_if(in_state(MenuState::Main))
+                    .run_if(in_state(AppState::Menu)),
             )
-            .add_systems(Update, button_select.run_if(in_state(MenuState::Main)));
+            .add_systems(
+                Update,
+                button_select
+                    .run_if(in_state(MenuState::Main))
+                    .run_if(in_state(AppState::Menu)),
+            );
     }
 }
 
 /// Draw the main menu
-fn setup(mut commands: Commands, cached_game: Res<AppCache>) {
+fn setup(
+    mut commands: Commands,
+    cached_game: Res<AppCache>,
+    font_settings: Res<FontSetting>,
+    font_handles: Res<FontHandles>,
+) {
+    let font_handle = FontSource::Handle(font_handles.mapping[font_settings.selected].clone());
     // Root node: full-screen center
     commands
         .spawn((DespawnOnExit(MenuState::Main), menu_screen_root()))
@@ -104,12 +124,12 @@ fn setup(mut commands: Commands, cached_game: Res<AppCache>) {
                     BackgroundColor(Color::NONE),
                 ))
                 .with_children(|menu| {
-                    MenuButtonType::NewGame.spawn(menu);
+                    MenuButtonType::NewGame.spawn(menu, &font_handle);
                     if cached_game.unfinished_game.is_some() {
-                        MenuButtonType::Continue.spawn(menu);
+                        MenuButtonType::Continue.spawn(menu, &font_handle);
                     }
-                    MenuButtonType::Settings.spawn(menu);
-                    MenuButtonType::Exit.spawn(menu);
+                    MenuButtonType::Settings.spawn(menu, &font_handle);
+                    MenuButtonType::Exit.spawn(menu, &font_handle);
                 });
         });
 }

@@ -7,11 +7,9 @@ use bevy::{
 mod home;
 use home::MainMenuPlugin;
 mod splash;
-use splash::SplashPlugin;
-mod setting;
-use setting::SettingsPlugin;
-mod about;
-use about::AboutPlugin;
+pub use splash::SplashPlugin;
+mod settings;
+use settings::SettingsPlugin;
 mod new_game;
 use new_game::NewGamePlugin;
 pub use new_game::SelectedDifficulty;
@@ -23,6 +21,7 @@ pub enum MenuState {
     NewGame,
     Settings,
     SettingsTheme,
+    SettingsThemeFonts,
     SettingsHints,
     SettingsControls,
     SettingsAbout,
@@ -42,10 +41,8 @@ pub struct MenuPlugins;
 impl PluginGroup for MenuPlugins {
     fn build(self) -> PluginGroupBuilder {
         PluginGroupBuilder::start::<Self>()
-            .add(SplashPlugin)
             .add(MainMenuPlugin)
             .add(SettingsPlugin)
-            .add(AboutPlugin)
             .add(NewGamePlugin)
     }
 }
@@ -88,10 +85,11 @@ pub struct ButtonTextBundle {
 }
 
 impl ButtonTextBundle {
-    pub fn new(label: &str) -> Self {
+    pub fn new(label: &str, font_handle: &FontSource) -> Self {
         Self {
             text: Text::new(label),
             font: TextFont {
+                font: font_handle.clone(),
                 font_size: FontSize::Px(28.0),
                 ..Default::default()
             },
@@ -110,6 +108,7 @@ pub fn menu_screen_root() -> Node {
         height: Val::Percent(100.0),
         justify_content: JustifyContent::Center,
         align_items: AlignItems::Center,
+        flex_direction: FlexDirection::Column,
         ..Default::default()
     }
 }

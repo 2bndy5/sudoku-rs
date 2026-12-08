@@ -1,19 +1,19 @@
-use crate::menu::{ButtonBgBundle, button_select, menu_screen_root};
-
 use super::MenuState;
+use crate::{
+    board::fonts::{FontHandles, FontSetting},
+    menu::{ButtonBgBundle, button_select, menu_screen_root},
+};
+
+mod about;
+use about::AboutPlugin;
+
+mod theme;
+use theme::ThemePlugin;
+
+mod fonts;
+use fonts::ThemeFontPlugin;
+
 use bevy::{ecs::relationship::RelatedSpawnerCommands, prelude::*};
-
-#[derive(Component)]
-struct OnSettingsMenu;
-
-#[derive(Component)]
-struct OnThemeSettings;
-
-#[derive(Component)]
-struct OnHintsSettings;
-
-#[derive(Component)]
-struct OnControlsSettings;
 
 #[derive(Component)]
 pub struct SettingsButton(SettingsButtonType);
@@ -38,11 +38,11 @@ impl SettingsButtonType {
         }
     }
 
-    fn spawn(self, node: &mut RelatedSpawnerCommands<'_, ChildOf>) {
+    fn spawn(self, node: &mut RelatedSpawnerCommands<'_, ChildOf>, font_handle: &FontSource) {
         let label = self.as_str();
         node.spawn((ButtonBgBundle::default(), SettingsButton(self)))
             .with_children(|b| {
-                b.spawn(super::ButtonTextBundle::new(label));
+                b.spawn(super::ButtonTextBundle::new(label, font_handle));
             });
     }
 
@@ -50,6 +50,7 @@ impl SettingsButtonType {
     fn action(
         mut interaction_query: Query<(&Interaction, &SettingsButton), Changed<Interaction>>,
         mut menu_state: ResMut<NextState<MenuState>>,
+        current_menu: Res<State<MenuState>>,
     ) {
         for (interaction, menu_button) in &mut interaction_query {
             if matches!(*interaction, Interaction::Pressed) {
@@ -67,9 +68,21 @@ impl SettingsButtonType {
                     SettingsButtonType::About => {
                         menu_state.set(MenuState::SettingsAbout);
                     }
-                    SettingsButtonType::Back => {
-                        menu_state.set(MenuState::Main);
-                    }
+                    SettingsButtonType::Back => match current_menu.get() {
+                        MenuState::SettingsTheme
+                        | MenuState::SettingsHints
+                        | MenuState::SettingsControls
+                        | MenuState::SettingsAbout => {
+                            menu_state.set(MenuState::Settings);
+                        }
+                        MenuState::SettingsThemeFonts => {
+                            menu_state.set(MenuState::SettingsTheme);
+                        }
+                        MenuState::Settings => {
+                            menu_state.set(MenuState::Main);
+                        }
+                        _ => {}
+                    },
                 }
             }
         }
@@ -82,18 +95,16 @@ pub struct SettingsPlugin;
 impl Plugin for SettingsPlugin {
     fn build(&self, app: &mut App) {
         // Add systems and resources related to settings here
-        app.add_systems(OnEnter(MenuState::Settings), setup_settings_menu)
-            .add_systems(OnEnter(MenuState::SettingsTheme), setup_theme_settings)
+        app.add_plugins(AboutPlugin)
+            .add_plugins(ThemePlugin)
+            .add_plugins(ThemeFontPlugin)
+            .add_systems(OnEnter(MenuState::Settings), setup_settings_menu)
             .add_systems(OnEnter(MenuState::SettingsHints), setup_hints_settings)
             .add_systems(
                 OnEnter(MenuState::SettingsControls),
                 setup_controls_settings,
             )
             .add_systems(Update, button_select.run_if(in_state(MenuState::Settings)))
-            .add_systems(
-                Update,
-                button_select.run_if(in_state(MenuState::SettingsTheme)),
-            )
             .add_systems(
                 Update,
                 button_select.run_if(in_state(MenuState::SettingsHints)),
@@ -105,15 +116,27 @@ impl Plugin for SettingsPlugin {
             .add_systems(
                 Update,
                 SettingsButtonType::action.run_if(in_state(MenuState::Settings)),
+            )
+            .add_systems(
+                Update,
+                SettingsButtonType::action.run_if(in_state(MenuState::SettingsControls)),
+            )
+            .add_systems(
+                Update,
+                SettingsButtonType::action.run_if(in_state(MenuState::SettingsHints)),
             );
     }
 }
 
 /// Setup UI for main settings menu
-fn setup_settings_menu(mut commands: Commands) {
+fn setup_settings_menu(
+    mut commands: Commands,
+    font_handles: Res<FontHandles>,
+    font_settings: Res<FontSetting>,
+) {
+    let font_handle = FontSource::Handle(font_handles.mapping[font_settings.selected].clone());
     commands
         .spawn((
-            OnSettingsMenu,
             DespawnOnExit(MenuState::Settings),
             menu_screen_root(),
         ))
@@ -136,41 +159,63 @@ fn setup_settings_menu(mut commands: Commands) {
                         },
                         TextColor(Color::WHITE),
                     ));
-                    SettingsButtonType::Theme.spawn(menu);
-                    SettingsButtonType::Hints.spawn(menu);
-                    SettingsButtonType::Controls.spawn(menu);
-                    SettingsButtonType::About.spawn(menu);
-                    SettingsButtonType::Back.spawn(menu);
+                    SettingsButtonType::Theme.spawn(menu, &font_handle);
+                    SettingsButtonType::Hints.spawn(menu, &font_handle);
+                    SettingsButtonType::Controls.spawn(menu, &font_handle);
+                    SettingsButtonType::About.spawn(menu, &font_handle);
+                    SettingsButtonType::Back.spawn(menu, &font_handle);
                 });
         });
 }
 
-/// Setup UI for theme settings
-fn setup_theme_settings(mut commands: Commands) {
-    commands.spawn((
-        OnThemeSettings,
-        DespawnOnExit(MenuState::SettingsTheme),
-        menu_screen_root(),
-        children![Text::new("Theme Settings")],
-    ));
-}
-
 /// Setup UI for hints settings
-fn setup_hints_settings(mut commands: Commands) {
-    commands.spawn((
-        OnHintsSettings,
-        DespawnOnExit(MenuState::SettingsHints),
-        menu_screen_root(),
-        children![Text::new("Hints Settings")],
-    ));
+fn setup_hints_settings(
+    mut commands: Commands,
+    font_handles: Res<FontHandles>,
+    font_settings: Res<FontSetting>,
+) {
+    let font_handle = FontSource::Handle(font_handles.mapping[font_settings.selected].clone());
+    commands
+        .spawn((
+            DespawnOnExit(MenuState::SettingsHints),
+            menu_screen_root(),
+        ))
+        .with_children(|root| {
+            root.spawn((
+                Text::new("Hints Settings"),
+                TextFont {
+                    font: font_handle.clone(),
+                    font_size: FontSize::Px(36.0),
+                    ..Default::default()
+                },
+                TextColor(Color::WHITE),
+            ));
+            SettingsButtonType::Back.spawn(root, &font_handle);
+        });
 }
 
 /// Setup UI for controls settings
-fn setup_controls_settings(mut commands: Commands) {
-    commands.spawn((
-        OnControlsSettings,
-        DespawnOnExit(MenuState::SettingsControls),
-        menu_screen_root(),
-        children![Text::new("Controls Settings")],
-    ));
+fn setup_controls_settings(
+    mut commands: Commands,
+    font_handles: Res<FontHandles>,
+    font_settings: Res<FontSetting>,
+) {
+    let font_handle = FontSource::Handle(font_handles.mapping[font_settings.selected].clone());
+    commands
+        .spawn((
+            DespawnOnExit(MenuState::SettingsControls),
+            menu_screen_root(),
+        ))
+        .with_children(|root| {
+            root.spawn((
+                Text::new("Controls Settings"),
+                TextFont {
+                    font: font_handle.clone(),
+                    font_size: FontSize::Px(36.0),
+                    ..Default::default()
+                },
+                TextColor(Color::WHITE),
+            ));
+            SettingsButtonType::Back.spawn(root, &font_handle);
+        });
 }
