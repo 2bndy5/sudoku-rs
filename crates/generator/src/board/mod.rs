@@ -82,13 +82,13 @@ impl Board {
         if coord.row < max_cells && coord.col < max_cells && value < max_cells as u8 {
             self.grid[coord.row][coord.col] = Cell::Value(value);
             // Remove notes from other cells in the same row and column.
-            for col in &mut self.grid[coord.row] {
-                if let Cell::Notes(notes) = col {
+            for cell in self.grid[coord.row].iter_mut() {
+                if let Cell::Notes(notes) = cell {
                     notes.remove(value);
                 }
             }
-            for row in 0..max_cells {
-                if let Cell::Notes(notes) = &mut self.grid[row][coord.col] {
+            for row_cells in self.grid.iter_mut().take(max_cells) {
+                if let Some(Cell::Notes(notes)) = row_cells.get_mut(coord.col) {
                     notes.remove(value);
                 }
             }

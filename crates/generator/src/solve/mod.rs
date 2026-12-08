@@ -13,10 +13,10 @@ impl Board {
     /// Internally, this is used to check if a solving [`Strategy`]
     /// has made the board unsolvable.
     pub fn has_unsolvable_cells(&self) -> bool {
-        let max_cells = self.size.max_cells();
-        for row in 0..max_cells as usize {
-            for col in 0..max_cells as usize {
-                if let Cell::Notes(notes) = &self.grid[row][col]
+        let max_cells = self.size.max_cells() as usize;
+        for cells in self.grid.iter().take(max_cells) {
+            for cell in cells.iter().take(max_cells) {
+                if let Cell::Notes(notes) = cell
                     && notes.is_empty()
                 {
                     return true;
@@ -35,12 +35,12 @@ impl Board {
         let max_cells = self.size.max_cells() as usize;
         let mut min_notes = max_cells;
         let mut target_cell = None;
-        for row in 0..max_cells {
+        for (row, cells) in self.grid.iter().enumerate().take(max_cells) {
             if min_notes == 1 {
                 break; // can't do better than this
             }
-            for col in 0..max_cells {
-                if let Cell::Notes(notes) = &self.grid[row][col] {
+            for (col, cell) in cells.iter().enumerate().take(max_cells) {
+                if let Cell::Notes(notes) = cell {
                     let len = notes.len();
                     if len < min_notes && len > 0 {
                         min_notes = len;
