@@ -59,6 +59,16 @@ impl Board {
     ///
     /// Returns `true` if the board was solved, or `false` if it is unsolvable.
     pub fn solve(&mut self) -> bool {
+        self.solve_within(&mut u32::MAX)
+    }
+
+    /// Same as [`Board::solve()`], but gives up (returning `false`) once
+    /// `budget` guesses have been made.
+    ///
+    /// Each guess made by the backtracking algorithm decrements `budget`.
+    /// This bounds the time spent on boards whose search space explodes,
+    /// which happens for some irregular (jigsaw) region maps.
+    pub(crate) fn solve_within(&mut self, budget: &mut u32) -> bool {
         if self.has_unsolvable_cells() {
             return false;
         }
@@ -81,7 +91,7 @@ impl Board {
 
         if HiddenSets::apply(self) {
             // don't guess yet, restart with the new notes
-            return self.solve();
+            return self.solve_within(budget);
         }
 
         // next find cell with the least notes remaining
@@ -89,10 +99,14 @@ impl Board {
             && let Cell::Notes(notes) = &self.grid[coord.row][coord.col]
         {
             for note in notes {
+                if *budget == 0 {
+                    return false;
+                }
+                *budget -= 1;
                 let mut new_board = Box::new(self.clone());
                 // println!("guessing {note} for {coord}");
                 new_board.set_cell(coord, note);
-                if new_board.solve() {
+                if new_board.solve_within(budget) {
                     *self = *new_board;
                     return true;
                 }

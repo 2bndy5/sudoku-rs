@@ -15,6 +15,7 @@ mod lines;
 pub use lines::LineKind;
 
 mod generate;
+pub use generate::GENERATE_GUESS_BUDGET;
 mod solve;
 pub use solve::{Difficulty, Strategy};
 mod validate;
