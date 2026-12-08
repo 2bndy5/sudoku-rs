@@ -74,6 +74,17 @@ impl AppState {
         }
     }
 
+    /// Leave the current game for the Home screen (it stays resumable).
+    pub fn go_home(&mut self) -> Option<Persist> {
+        self.sync_elapsed();
+        self.screen = Screen::Home;
+        self.shake = None;
+        self.game
+            .as_ref()
+            .filter(|g| !g.is_solved())
+            .map(|_| Persist::Save)
+    }
+
     /// Enter the "Generating" screen. Returns `false` (and changes nothing)
     /// if a generation is already in progress.
     pub fn start_generation(&mut self, opts: NewGameOptions) -> bool {
@@ -275,5 +286,17 @@ mod tests {
         }));
         assert!(st.resume());
         assert_eq!(st.screen, Screen::Playing);
+    }
+
+    #[test]
+    fn going_home_keeps_the_game_resumable() {
+        let mut st = playing(4);
+        let (c, v) = blanks(st.game.as_ref().unwrap())[0];
+        st.select(Input::Number(v));
+        st.tap(c);
+        assert_eq!(st.go_home(), Some(Persist::Save));
+        assert_eq!(st.screen, Screen::Home);
+        assert!(st.resume());
+        assert_eq!(st.game.as_ref().unwrap().cells[c.row][c.col].value, Some(v));
     }
 }

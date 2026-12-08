@@ -19,6 +19,7 @@
   --player: hsl(205 85% 78%);
   --gap: 6px;
   --pad: 12px;
+  --menu-space: 40px;
   --region-sat: 50%;
   --region-light: 55%;
 }
@@ -147,6 +148,8 @@ button {
 @media (orientation: landscape) {
   .play {
     flex-direction: row;
+    /* Keep the board clear of the corner Menu button. */
+    padding-inline-start: calc(var(--pad) + var(--menu-space));
   }
 
   .play {
@@ -163,7 +166,7 @@ button {
   .board {
     --board: min(
       calc(100dvh - 2 * var(--pad)),
-      calc(100vw - 2 * var(--pad) - 2 * var(--gap) - max(var(--lcols), 3) * (var(--btn) + var(--gap)))
+      calc(100vw - 2 * var(--pad) - var(--menu-space) - 2 * var(--gap) - max(var(--lcols), 3) * (var(--btn) + var(--gap)))
     );
   }
 }
@@ -385,4 +388,20 @@ button {
 
 .overlay-card h2 {
   margin-top: 0;
+}
+
+/* Way back to the menus from a game (top corner, before the board in reading order). */
+.menu-link {
+  position: fixed;
+  top: 8px;
+  inset-inline-start: 8px;
+  width: 36px;
+  height: 36px;
+  padding: 0;
+  border-radius: 8px;
+  border: 1px solid var(--btn-border);
+  background: rgb(43 45 49 / 0.85);
+  font-size: 18px;
+  line-height: 1;
+  z-index: 1;
 }

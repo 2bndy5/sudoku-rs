@@ -2,12 +2,12 @@
 
 use super::board::BoardView;
 use super::controls::{Controls, control_columns};
-use super::{Screen, use_app};
+use super::{Screen, persist, use_app};
 use dioxus::prelude::*;
 
 #[component]
 pub fn Play() -> Element {
-    let app = use_app();
+    let mut app = use_app();
     let n = app.read().game.as_ref().map_or(9, |g| g.max_cells());
     let solved = app.read().screen == Screen::Solved;
     let (pcols, lcols) = control_columns(n);
@@ -17,6 +17,16 @@ pub fn Play() -> Element {
         main {
             class: "play",
             style: "--pcols: {pcols}; --lcols: {lcols}; --prows: {prows}; --lrows: {lrows};",
+            button {
+                class: "menu-link",
+                title: "Menu",
+                "aria-label": "Menu",
+                onclick: move |_| {
+                    let what = app.write().go_home();
+                    persist(&app.read(), what);
+                },
+                "☰"
+            }
             BoardView {}
             Controls {}
             if solved {
