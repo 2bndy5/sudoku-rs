@@ -1,0 +1,273 @@
+name: Release
+
+on:
+  push:
+    tags:
+      - "sudoku-dioxus/v*"
+      - "sudoku-bevy/v*"
+
+concurrency:
+  group: release-${{ github.ref }}
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+jobs:
+  metadata:
+    name: Release metadata
+    runs-on: ubuntu-latest
+    outputs:
+      package: ${{ steps.metadata.outputs.package }}
+      version: ${{ steps.metadata.outputs.version }}
+    steps:
+      - name: Parse release tag
+        id: metadata
+        shell: bash
+        run: |
+          case "$GITHUB_REF_NAME" in
+            sudoku-dioxus/v*)
+              package=sudoku-dioxus
+              ;;
+            sudoku-bevy/v*)
+              package=sudoku-bevy
+              ;;
+            *)
+              echo "Unsupported release tag: $GITHUB_REF_NAME" >&2
+              exit 1
+              ;;
+          esac
+          version="${GITHUB_REF_NAME#"${package}/"}"
+          version="${version#v}"
+          {
+            echo "package=$package"
+            echo "version=$version"
+          } >> "$GITHUB_OUTPUT"
+
+  desktop:
+    name: Build ${{ needs.metadata.outputs.package }} for ${{ matrix.label }}
+    needs: metadata
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: ubuntu-latest
+            label: linux
+          - os: windows-latest
+            label: windows
+          - os: macos-latest
+            label: macos
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Install Linux build dependencies
+        if: runner.os == 'Linux'
+        # spell-checker: disable
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y \
+            build-essential \
+            libasound2-dev \
+            libayatana-appindicator3-dev \
+            libssl-dev \
+            libudev-dev \
+            libwayland-dev \
+            libwebkit2gtk-4.1-dev \
+            libx11-dev \
+            libxdo-dev \
+            libxkbcommon-dev \
+            libxkbcommon-x11-dev \
+            librsvg2-dev \
+            patchelf \
+            pkg-config
+        # spell-checker: enable
+      - name: Install cargo-binstall
+        uses: cargo-bins/cargo-binstall@4d49f1d1ac88532b821c23d8f99c7ead3753d536 # v1.29.0
+        with:
+          version: 1.29.0
+      - name: Set up mise
+        uses: jdx/mise-action@138657d3802327733c2c415677eb495ff96a46ca # v5.6.0
+        with:
+          cache: false
+          install: false
+      - name: Install mise tools
+        run: mise install
+      - name: Build binary
+        shell: bash
+        env:
+          PACKAGE: ${{ needs.metadata.outputs.package }}
+        run: |
+          if [[ "$PACKAGE" == "sudoku-dioxus" ]]; then
+            cargo build --release -p sudoku-dioxus --features desktop
+          else
+            cargo build --release -p sudoku-bevy
+          fi
+      - name: Package Unix binary
+        if: runner.os != 'Windows'
+        shell: bash
+        env:
+          PACKAGE: ${{ needs.metadata.outputs.package }}
+          VERSION: ${{ needs.metadata.outputs.version }}
+          LABEL: ${{ matrix.label }}
+        run: |
+          mkdir -p dist
+          bundle_dir="${PACKAGE}-${VERSION}-${LABEL}"
+          mkdir -p "${bundle_dir}"
+          cp "target/release/${PACKAGE}" "${bundle_dir}/${PACKAGE}"
+          if [[ "$PACKAGE" == "sudoku-bevy" ]]; then
+            cp -R crates/bevy-game/assets "${bundle_dir}/assets"
+          fi
+          zip -r "dist/${bundle_dir}.zip" "${bundle_dir}"
+          rm -rf "${bundle_dir}"
+      - name: Package Windows binary
+        if: runner.os == 'Windows'
+        shell: pwsh
+        env:
+          PACKAGE: ${{ needs.metadata.outputs.package }}
+          VERSION: ${{ needs.metadata.outputs.version }}
+          LABEL: ${{ matrix.label }}
+        run: |
+          New-Item -ItemType Directory -Force dist | Out-Null
+          $bundleName = "$env:PACKAGE-$env:VERSION-$env:LABEL"
+          $bundleDir = Join-Path $PWD $bundleName
+          New-Item -ItemType Directory -Force $bundleDir | Out-Null
+          Copy-Item "target/release/$env:PACKAGE.exe" $bundleDir
+          if ($env:PACKAGE -eq "sudoku-bevy") {
+            Copy-Item "crates/bevy-game/assets" $bundleDir -Recurse
+          }
+          Compress-Archive `
+            -Path $bundleDir `
+            -DestinationPath "dist/$bundleName.zip"
+          Remove-Item $bundleDir -Recurse
+      - name: Upload binary
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: ${{ needs.metadata.outputs.package }}-${{ matrix.label }}
+          path: dist/*.zip
+          if-no-files-found: error
+
+  wasm:
+    name: Build ${{ needs.metadata.outputs.package }} WASM
+    needs: metadata
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Install cargo-binstall
+        uses: cargo-bins/cargo-binstall@4d49f1d1ac88532b821c23d8f99c7ead3753d536 # v1.29.0
+        with:
+          version: 1.29.0
+      - name: Set up mise
+        uses: jdx/mise-action@138657d3802327733c2c415677eb495ff96a46ca # v5.6.0
+        with:
+          cache: false
+          install: false
+      - name: Install mise tools
+        run: mise install
+      - name: Install WASM target
+        run: rustup target add wasm32-unknown-unknown
+      - name: Bundle Dioxus web build
+        if: needs.metadata.outputs.package == 'sudoku-dioxus'
+        env:
+          REPOSITORY_NAME: ${{ github.event.repository.name }}
+        run: >
+          dx bundle
+          -p sudoku-dioxus
+          --features web
+          --platform web
+          --release
+          --profile web-release
+          --base-path "/${REPOSITORY_NAME}"
+      - name: Build Bevy WASM
+        if: needs.metadata.outputs.package == 'sudoku-bevy'
+        run: cargo build --release -p sudoku-bevy --target wasm32-unknown-unknown
+      - name: Package Dioxus WASM
+        if: needs.metadata.outputs.package == 'sudoku-dioxus'
+        env:
+          PACKAGE: ${{ needs.metadata.outputs.package }}
+          VERSION: ${{ needs.metadata.outputs.version }}
+        run: |
+          mkdir -p dist
+          cd target/dx/sudoku-dioxus/release/web/public
+          zip -r "$GITHUB_WORKSPACE/dist/${PACKAGE}-${VERSION}-wasm32-unknown-unknown.zip" .
+      - name: Package Bevy WASM
+        if: needs.metadata.outputs.package == 'sudoku-bevy'
+        env:
+          PACKAGE: ${{ needs.metadata.outputs.package }}
+          VERSION: ${{ needs.metadata.outputs.version }}
+        run: |
+          mkdir -p dist
+          bundle_dir="${PACKAGE}-${VERSION}-wasm32-unknown-unknown"
+          mkdir -p "${bundle_dir}"
+          cp target/wasm32-unknown-unknown/release/sudoku-bevy.wasm "${bundle_dir}/"
+          cp -R crates/bevy-game/assets "${bundle_dir}/assets"
+          zip -r "dist/${bundle_dir}.zip" "${bundle_dir}"
+          rm -rf "${bundle_dir}"
+      - name: Upload WASM binary
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: ${{ needs.metadata.outputs.package }}-wasm
+          path: dist/*.zip
+          if-no-files-found: error
+      - name: Upload Dioxus Pages site
+        if: needs.metadata.outputs.package == 'sudoku-dioxus'
+        uses: actions/upload-pages-artifact@fc324d3547104276b827a68afc52ff2a11cc49c9 # v5.0.0
+        with:
+          path: target/dx/sudoku-dioxus/release/web/public
+
+  release:
+    name: Publish GitHub release
+    needs:
+      - metadata
+      - desktop
+      - wasm
+    runs-on: ubuntu-latest
+    environment: release
+    permissions:
+      contents: write
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Download release assets
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          pattern: ${{ needs.metadata.outputs.package }}-*
+          path: release-assets
+          merge-multiple: true
+      - name: Publish release assets
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          if gh release view "$GITHUB_REF_NAME" >/dev/null 2>&1; then
+            gh release upload "$GITHUB_REF_NAME" release-assets/*.zip --clobber
+          else
+            gh release create "$GITHUB_REF_NAME" release-assets/*.zip \
+              --verify-tag \
+              --generate-notes \
+              --title "$GITHUB_REF_NAME"
+          fi
+
+  pages:
+    name: Deploy Dioxus to GitHub Pages
+    if: needs.metadata.outputs.package == 'sudoku-dioxus'
+    needs:
+      - metadata
+      - wasm
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    permissions:
+      pages: write
+      id-token: write
+    steps:
+      - name: Deploy to GitHub Pages
+        id: deployment
+        uses: actions/deploy-pages@368f82528645a54fb793d4d04e342629a3f51346 # v5.0.1

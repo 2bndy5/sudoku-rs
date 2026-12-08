@@ -1,0 +1,34 @@
+<!DOCTYPE html>
+<html>
+    <head>
+        <title>{app_title}</title>
+        <meta charset="UTF-8">
+        <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+        <meta name="theme-color" content="#1a1a1a">
+        <link rel="manifest" href="./manifest.webmanifest">
+        <link rel="icon" href="./icon-192.png">
+        <link rel="apple-touch-icon" href="./icon-192.png">
+    </head>
+    <body>
+        <div id="main"></div>
+        <script>
+            if ("serviceWorker" in navigator && location.protocol !== "file:") {
+                window.addEventListener("load", () => {
+                    navigator.serviceWorker
+                        .register("./sw.js")
+                        .then(() => navigator.serviceWorker.ready)
+                        .then((reg) => {
+                            // Hand the worker the assets this page already loaded,
+                            // so the very first visit works offline.
+                            const urls = performance
+                                .getEntriesByType("resource")
+                                .map((e) => e.name)
+                                .filter((u) => new URL(u).origin === location.origin);
+                            reg.active && reg.active.postMessage({ type: "precache", urls });
+                        })
+                        .catch((e) => console.warn("SW registration failed", e));
+                });
+            }
+        </script>
+    </body>
+</html>

@@ -1,0 +1,223 @@
+
+# A helper function to display the command being executed.
+#
+# This also prints the elapsed time the command took to execute.
+def --wrapped run-cmd [...cmd: string] {
+    let app = if (
+        ($cmd | first) == "cargo"
+    ) {
+        ($cmd | first 2) | str join ' '
+    } else if (($cmd | first) == "uvx") {
+        $cmd.1
+    } else {
+        ($cmd | first)
+    }
+    print $"(ansi blue)\nRunning(ansi reset) ($cmd | str join ' ')"
+    let elapsed = timeit {|| ^($cmd | first) ...($cmd | skip 1)}
+    print $"(ansi magenta)($app) took ($elapsed)(ansi reset)"
+}
+
+# Run the generator CLI
+def --wrapped "nur cli" [
+    ...args: string # Arguments that get passed to the binary.
+] {
+    run-cmd cargo run --bin sudoku-gen --features bin -- ...$args
+}
+
+# Run the desktop build of the dioxus-based game.
+#
+# Requires dioxus-cli (`dx`) installed.
+def --wrapped "nur game" [
+    ...args: string # Arguments that get passed to `dx serve`.
+] {
+    run-cmd dx serve -p sudoku-dioxus --features desktop --platform desktop -- ...$args
+}
+
+# Serve the dioxus-based game (web) with hot-reload.
+#
+# Requires dioxus-cli (`dx`) installed.
+def --wrapped "nur web" [
+    ...args: string # Arguments that get passed to `dx serve`.
+] {
+    run-cmd dx serve -p sudoku-dioxus --features web --platform web ...$args
+}
+
+# Bundle the dioxus-based game (web) for static hosting.
+#
+# Requires dioxus-cli (`dx`) installed.
+def --wrapped "nur web-build" [
+    ...args: string # Arguments that get passed to `dx bundle`.
+] {
+    run-cmd dx bundle -p sudoku-dioxus --features web --platform web --release --profile web-release ...$args
+}
+
+# Run the test suite and collect coverage data.
+#
+# Requires the following installed:
+# - cargo-llvm-cov
+# - cargo-nextest
+export def "nur test" [
+    --clean (-c) # Purge previous test artifacts. Use to refresh coverage data.
+    --profile (-p): string = 'default' # The profile defined in .config/nextest.toml
+] {
+    if $clean {
+        run-cmd cargo llvm-cov clean
+    }
+    let excluded = []
+    mut cmd = [cargo llvm-cov --no-report --workspace]
+    for ex in $excluded {
+        $cmd = $cmd | append [--exclude $ex]
+    }
+    let cmd = $cmd | append [nextest --color always --profile $profile]
+    run-cmd mise install --env test
+    run-cmd mise exec --env test -- ...$cmd
+}
+
+# Update the static coverage badge in published crates' README.
+export def "nur test badge" [] {
+    run-cmd mise exec --env test -- cargo llvm-cov report --json --output-path coverage.json
+    update-coverage-badge "crates/generator/README.md" "crates/generator/src"
+    if ($env.GITHUB_ACTIONS? | default "false") == "true" {
+        let branch = ^git branch --show-current | str trim
+        let changes = ^git status -s "crates/*README.md" | str trim
+        if ($branch | is-not-empty) and $branch != "main" and ($changes | is-not-empty) {
+            run-cmd git add "crates/*README.md"
+            run-cmd git commit -m "docs: update coverage badges"
+            run-cmd git push
+        }
+    }
+}
+
+def coverage-percent [source_dir: string] {
+    let report = open coverage.json
+    let files = $report.data.0.files
+    let selected = $files | where {|file|
+        ($file.filename | str replace --all (char --integer 92) '/') | str contains $source_dir
+    }
+    let covered = $selected | get summary.lines.covered | math sum
+    let count = $selected | get summary.lines.count | math sum
+    if $count == 0 {
+        0.0
+    } else {
+        (($covered * 100 / $count) * 10 | math round) / 10
+    }
+}
+
+def coverage-color [percent: float] {
+    if $percent >= 90 {
+        "brightgreen"
+    } else if $percent >= 80 {
+        "green"
+    } else if $percent >= 70 {
+        "yellowgreen"
+    } else if $percent >= 60 {
+        "yellow"
+    } else if $percent >= 40 {
+        "orange"
+    } else {
+        "red"
+    }
+}
+
+def update-coverage-badge [readme: string, source_dir: string] {
+    let percent = coverage-percent $source_dir
+    let color = coverage-color $percent
+    let badge_url = [
+        "https://img.shields.io/badge/coverage-"
+        ($percent | into string)
+        "%25-"
+        $color
+        "?style=plastic"
+    ] | str join ""
+    let badge = ["![Coverage](" $badge_url ")"] | str join ""
+    let replacement = ["<!-- coverage-badge:start -->" $badge "<!-- coverage-badge:end -->"] | str join (char newline)
+    let pattern = "(?s)<!-- coverage-badge:start -->.*?<!-- coverage-badge:end -->"
+    let text = open --raw $readme
+    let updated = $text | str replace --regex --all $pattern $replacement
+    $updated | save --force $readme
+    print $"Coverage for ($source_dir): ($percent)%"
+}
+
+
+# Run doc examples as tests
+#
+# This is useful to ensure the doc examples are working and up-to-date.
+# Doc examples are not included in code coverage reports.
+export def "nur test docs" [] {
+    run-cmd cargo test --doc --workspace
+}
+
+
+# Generate an HTML coverage report.
+#
+# Pass "--open" to load the built report in your browser
+# Requires cargo-llvm-cov installed.
+export def "nur test html" [
+    --open (-o), # Open the built report in your browser.
+] {
+    let args = if $open {
+        [--open]
+    } else {
+        []
+    }
+    run-cmd mise exec --env test -- cargo llvm-cov report --html ...$args
+}
+
+
+# Generate lcov.info coverage data.
+#
+# Useful for codecov uploads or VSCode extensions like "Coverage Gutters".
+export def "nur test lcov" [] {
+    run-cmd mise exec --env test -- cargo llvm-cov report --lcov --output-path lcov.info
+    nur test badge
+}
+
+
+# Build the rust API docs.
+export def "nur docs" [
+    --open (-o) # Open the built docs in your browser
+] {
+    mut cmd = [cargo doc --no-deps]
+    if $open {
+        $cmd = $cmd | append '--open'
+    }
+    run-cmd ...$cmd
+}
+
+
+# Run linters and formatters.
+#
+# Uses clippy and rustfmt on rust packages (crates/ and bindings/).
+export def "nur lint" [
+    --check (-c) # Check only, do not apply fixes
+] {
+    let clippy_args = if $check {
+        [-- -D warnings]
+    } else {
+        [--fix --allow-dirty --allow-staged]
+    }
+    let fmt_args = if $check {
+        [--check]
+    } else {
+        []
+    }
+    run-cmd cargo clippy ...$clippy_args
+    run-cmd cargo fmt ...$fmt_args
+}
+
+# Run pre-commit hooks
+export def "nur pre-commit" [
+    --update (-u), # update pre-commit hooks
+    --changes-only (-c), # run pre-commit hooks on changed files only
+] {
+    if ($update) {
+        run-cmd uvx pre-commit autoupdate
+    }
+    mut args = [run]
+    if (not $changes_only) {
+        $args = $args | append [--all-files]
+    }
+    run-cmd uvx pre-commit ...$args
+}
+
+alias "nur pre" = nur pre-commit

@@ -1,0 +1,20 @@
+[workspace]
+members = ["crates/*"]
+resolver = "2"
+
+[workspace.package]
+edition = "2024"
+repository = "https://github.com/2bndy5/sudoku-rs"
+license = "GPL-3.0-or-later"
+authors = ["Brendan Doherty <2bndy5@gmail.com>"]
+
+# Size-optimized profile for the dioxus web (wasm) build: `dx bundle --profile web-release`.
+# Kept separate so native release builds (bevy, CLI) stay speed-optimized.
+[profile.web-release]
+inherits = "release"
+opt-level = "z"
+lto = true
+codegen-units = 1
+panic = "abort"
+# Preserve wasm-bindgen metadata; dx/wasm-opt performs WASM size optimization later.
+strip = false
