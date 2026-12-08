@@ -28,7 +28,7 @@ def --wrapped "nur cli" [
 def --wrapped "nur game" [
     ...args: string # Arguments that get passed to the binary.
 ] {
-    run-cmd cargo run -p sudoku-game -- ...$args
+    run-cmd cargo run -p sudoku-bevy -- ...$args
 }
 
 # Run the test suite and collect coverage data.
