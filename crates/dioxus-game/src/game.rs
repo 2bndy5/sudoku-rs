@@ -29,11 +29,13 @@ pub struct PlayerCell {
     pub wrong: bool,
 }
 
-/// One undoable change: the cell's state before the change.
+/// One undoable action: the state of every cell it changed, before the change.
+///
+/// Placing a value also clears that number from its peers' notes, so one
+/// move can touch several cells.
 #[derive(Clone, Debug)]
 pub struct Move {
-    pub coord: Coord,
-    pub prev: PlayerCell,
+    pub changes: Vec<(Coord, PlayerCell)>,
 }
 
 /// What a tap did.
@@ -140,6 +142,7 @@ impl Game {
         }
         let prev = self.cells[coord.row][coord.col];
         let mut next = prev;
+        let mut placed = None;
         match (input, prev.value) {
             (Input::Erase, _) if prev.given => return TapOutcome::Rejected,
             (Input::Erase, _) => {
@@ -161,6 +164,7 @@ impl Game {
                 }
             }
             (Input::Number(v), None) => {
+                placed = Some(v);
                 next.value = Some(v);
                 next.notes = Notes::new();
                 next.wrong = self.solution_value(coord) != Some(v);
@@ -170,7 +174,18 @@ impl Game {
             }
         }
         self.cells[coord.row][coord.col] = next;
-        self.history.push(Move { coord, prev });
+        let mut changes = vec![(coord, prev)];
+        if let Some(v) = placed {
+            // The value rules out `v` in every cell that sees this one.
+            for peer in self.peers(coord) {
+                let cell = &mut self.cells[peer.row][peer.col];
+                if cell.value.is_none() && cell.notes.contains(v) {
+                    changes.push((peer, *cell));
+                    cell.notes.remove(v);
+                }
+            }
+        }
+        self.history.push(Move { changes });
         TapOutcome::Changed
     }
 
@@ -181,12 +196,43 @@ impl Game {
             return false;
         }
         match self.history.pop() {
-            Some(Move { coord, prev }) => {
-                self.cells[coord.row][coord.col] = prev;
+            Some(Move { changes }) => {
+                for (coord, prev) in changes.into_iter().rev() {
+                    self.cells[coord.row][coord.col] = prev;
+                }
                 true
             }
             None => false,
         }
+    }
+
+    /// The number whose cells and notes should be highlighted: the selected
+    /// number, if any (Erase highlights nothing).
+    pub fn highlighted(&self) -> Option<u8> {
+        match self.selected {
+            Some(Input::Number(v)) => Some(v),
+            _ => None,
+        }
+    }
+
+    /// Every other cell in the same row, column or region as `coord`.
+    fn peers(&self, coord: Coord) -> Vec<Coord> {
+        let n = self.max_cells() as usize;
+        let mut peers = self.kind.siblings(&self.size, coord);
+        for i in 0..n {
+            peers.push(Coord {
+                row: coord.row,
+                col: i,
+            });
+            peers.push(Coord {
+                row: i,
+                col: coord.col,
+            });
+        }
+        peers.retain(|&p| p != coord);
+        peers.sort_by_key(|p| (p.row, p.col));
+        peers.dedup();
+        peers
     }
 
     /// Every cell holds its solution value.
@@ -453,5 +499,73 @@ mod tests {
         assert_eq!(g.region_of(c(0, 0)), 0);
         assert_eq!(g.region_of(c(0, 2)), 1);
         assert_eq!(g.region_of(c(3, 3)), 3);
+    }
+
+    /// Place `v` at `coord` after pencil-marking `v` in `marked`.
+    fn notes_then_place(g: &mut Game, marked: &[Coord], v: u8, coord: Coord) {
+        g.toggle_notes();
+        g.select(Input::Number(v));
+        for &m in marked {
+            g.tap(m);
+        }
+        g.toggle_notes();
+        g.tap(coord);
+    }
+
+    #[test]
+    fn placing_value_clears_that_note_from_peers() {
+        // blanks: (0,0) (1,1) (2,2) (3,3); (0,0) and (1,1) share a region,
+        // (2,2) and (3,3) share another; (0,0) and (3,3) share nothing.
+        let mut g = tiny();
+        notes_then_place(&mut g, &[c(1, 1), c(2, 2), c(3, 3)], 0, c(0, 0));
+        assert!(!cell(&g, 1, 1).notes.contains(0), "same region");
+        assert!(cell(&g, 2, 2).notes.contains(0), "not a peer");
+        assert!(cell(&g, 3, 3).notes.contains(0), "not a peer");
+    }
+
+    #[test]
+    fn placing_value_keeps_other_notes_of_peers() {
+        let mut g = tiny();
+        g.toggle_notes();
+        g.select(Input::Number(2));
+        g.tap(c(1, 1));
+        g.toggle_notes();
+        g.select(Input::Number(0));
+        g.tap(c(0, 0));
+        assert!(cell(&g, 1, 1).notes.contains(2));
+    }
+
+    #[test]
+    fn placing_wrong_value_also_clears_peer_notes() {
+        let mut g = tiny();
+        notes_then_place(&mut g, &[c(1, 1)], 3, c(0, 0));
+        assert!(cell(&g, 0, 0).wrong);
+        assert!(!cell(&g, 1, 1).notes.contains(3));
+    }
+
+    #[test]
+    fn undo_restores_cleared_peer_notes() {
+        let mut g = tiny();
+        notes_then_place(&mut g, &[c(1, 1)], 0, c(0, 0));
+        let moves = g.history.len();
+        assert!(g.undo());
+        assert_eq!(g.history.len(), moves - 1, "one undo per tap");
+        assert_eq!(cell(&g, 0, 0).value, None);
+        assert!(cell(&g, 1, 1).notes.contains(0));
+    }
+
+    #[test]
+    fn highlight_follows_selected_number() {
+        let mut g = tiny();
+        assert_eq!(g.highlighted(), None);
+        g.select(Input::Number(2));
+        assert_eq!(g.highlighted(), Some(2));
+        g.toggle_notes();
+        assert_eq!(g.highlighted(), Some(2));
+        g.select(Input::Erase);
+        assert_eq!(g.highlighted(), None);
+        g.select(Input::Number(1));
+        g.select(Input::Number(1));
+        assert_eq!(g.highlighted(), None);
     }
 }

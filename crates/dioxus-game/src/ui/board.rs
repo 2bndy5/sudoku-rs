@@ -24,7 +24,8 @@ pub fn BoardView() -> Element {
     };
     let n = game.max_cells();
     let note_cols = notes_columns(n);
-    let selected_label = |v: u8| value_label(v, n);
+    let label = |v: u8| value_label(v, n);
+    let highlighted = game.highlighted();
 
     let cells = (0..n as usize).flat_map(|row| (0..n as usize).map(move |col| Coord { row, col }));
     rsx! {
@@ -66,12 +67,16 @@ pub fn BoardView() -> Element {
                                 persist(&app.read(), what);
                             },
                             if let Some(v) = cell.value {
-                                span { class: "value", "{selected_label(v)}" }
+                                span {
+                                    class: if highlighted == Some(v) { "value match" } else { "value" },
+                                    "{label(v)}"
+                                }
                             } else if !cell.notes.is_empty() {
                                 div { class: "notes",
                                     for v in 0..n {
                                         span {
-                                            if cell.notes.contains(v) { "{selected_label(v)}" }
+                                            class: if highlighted == Some(v) && cell.notes.contains(v) { "match" },
+                                            if cell.notes.contains(v) { "{label(v)}" }
                                         }
                                     }
                                 }
