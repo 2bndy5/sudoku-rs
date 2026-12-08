@@ -1,0 +1,6 @@
+[application]
+name = "sudoku-dioxus"
+asset_dir = "assets"
+
+[web.app]
+title = "Sudoku"

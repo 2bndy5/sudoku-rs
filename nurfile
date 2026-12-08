@@ -31,6 +31,24 @@ def --wrapped "nur game" [
     run-cmd cargo run -p sudoku-bevy -- ...$args
 }
 
+# Serve the dioxus-based game (web) with hot-reload.
+#
+# Requires dioxus-cli (`dx`) installed.
+def --wrapped "nur web" [
+    ...args: string # Arguments that get passed to `dx serve`.
+] {
+    run-cmd dx serve -p sudoku-dioxus --platform web ...$args
+}
+
+# Bundle the dioxus-based game (web) for static hosting.
+#
+# Requires dioxus-cli (`dx`) installed.
+def --wrapped "nur web-build" [
+    ...args: string # Arguments that get passed to `dx bundle`.
+] {
+    run-cmd dx bundle -p sudoku-dioxus --platform web --release ...$args
+}
+
 # Run the test suite and collect coverage data.
 #
 # Requires the following installed:
