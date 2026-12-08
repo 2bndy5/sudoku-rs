@@ -1,19 +1,50 @@
 version: "0.2"
 words:
   - 2bndy5
+  - bindgen
+  - binstall
   - bndy
   - clippy
+  - codegen
   - Despawn
+  - dioxus
+  - Dioxus
   - Doherty
+  - egui
+  - fieldset
   - fract
+  - frontends
+  - getrandom
+  - gloo
   - hexdigit
+  - hostable
+  - jigsaw
+  - lcols
+  - Leptos
+  - lrows
+  - navigations
   - nextest
+  - nurfile
+  - onchange
+  - onclick
+  - pcols
+  - precaches
   - rngs
+  - rustup
+  - serde
+  - Slint
   - srgb
   - Srgba
+  - Stylesheet
+  - Tauri
   - Tetris
   - thiserror
   - timeit
+  - undoable
+  - viewports
+  - webkit
+  - webview
+  - winit
 ignorePaths:
   - .gitignore
   - .gitattributes
