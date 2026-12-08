@@ -16,4 +16,5 @@ opt-level = "z"
 lto = true
 codegen-units = 1
 panic = "abort"
-strip = true
+# Preserve wasm-bindgen metadata; dx/wasm-opt performs WASM size optimization later.
+strip = false

@@ -3,3 +3,7 @@ name = "sudoku-dioxus"
 
 [web.app]
 title = "Sudoku"
+
+[bundle]
+identifier = "com.2bndy5.sudoku-dioxus"
+publisher = "2bndy5"
