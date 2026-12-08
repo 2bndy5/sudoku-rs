@@ -1,7 +1,7 @@
 # Dioxus frontend — design
 
 Date: 2026-12-08
-Status: draft, awaiting approval
+Status: approved 2026-12-08
 
 ## Intent
 
@@ -49,6 +49,8 @@ classes and custom properties, not inline in Rust.
 - Shipping Android/iOS bundles. The code must not prevent it, but v1 is
   not tested there.
 - Settings and About screens.
+- Highlighting cells or notes related to the selected number (coming
+  soon after v1).
 - Shared persistence code with the Bevy crate.
 
 ## Anti-goals (failure even if it "works")
@@ -144,7 +146,7 @@ Game {
   givens: grid of bool,    // locked cells from the generated puzzle
   solution: Board,
   difficulty, errors, elapsed,
-  selected_number: Option<u8>,
+  selected: Option<Input>,  // Number(u8) | Erase
   notes_mode: bool,
   history: Vec<Move>,      // for Undo
 }
@@ -156,21 +158,27 @@ whole cell are simplest. *(My call.)*
 
 ### Input rules
 
-- Number buttons are a radio group. Tapping the selected number again
-  deselects it.
+- The number buttons and Erase form one radio group (`selected:
+  Option<Input>`, where `Input = Number(u8) | Erase`).
 - With a number selected and Notes off, tapping an empty non-given cell
-  sets the value. Tapping a cell that already holds that value clears it.
-  Tapping a cell with a different value replaces it. Given cells ignore
-  taps.
+  sets the value.
+- Tapping a cell that already has a value (given or player-entered) with
+  any number, or in Notes mode, **changes nothing**. Neither the cell nor
+  the selected input changes. If the number differs from the cell's
+  value, the cell plays a short CSS "shake" to say "no". *(User
+  decision.)* Clearing a value is done only with Erase. *(My call: a tap
+  with the same number does nothing, without a shake, so a double-tap
+  can't wipe a cell by accident.)*
 - With Notes on, a tap toggles that note on an empty non-given cell.
-- Erase is a mode, like a number: while it is selected, tapping a cell
-  clears its value and notes. *(My call: it matches number-first input.
-  The alternative needs a separate cell-selection concept, which the
-  user's description doesn't have.)*
+- Erase is an input in the same radio group as the numbers *(user
+  decision)*. While it is selected, tapping a non-given cell clears its
+  value and notes. Tapping a given cell shakes it.
 - Errors: a placed value that differs from the solution increments
-  `errors` and gets an "error" class. It isn't blocked. *(My call:
-  matches the existing `errors` field.)*
-- Cells holding the selected number get a highlight class.
+  `errors` and gets an "error" class. It isn't blocked. Flagging is
+  always on in v1; making it opt-in is a later setting. *(User decision.)*
+- Tapping the selected input again deselects it. Later highlights of
+  cells or notes related to the selected number will key off this state.
+  The highlights themselves are not in v1. *(User decision.)*
 - When every cell matches the solution, show a Solved overlay (time,
   errors, New game) and clear the save.
 - The keyboard is optional for v1. If added: digits/hex select a number,
