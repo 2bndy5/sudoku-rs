@@ -2,6 +2,12 @@ use rand::seq::SliceRandom;
 
 use crate::{Board, Coord};
 
+/// The most guesses [`Board::generate()`] makes before giving up.
+///
+/// Regular boards (up to 16x16) need well under 200 guesses; some jigsaw
+/// seeds need millions. Giving up early and retrying is much faster.
+pub const GENERATE_GUESS_BUDGET: u32 = 5_000;
+
 impl Board {
     /// Seed the board with some random valid values.
     ///
@@ -27,10 +33,16 @@ impl Board {
 
     /// Generate a completed Sudoku puzzle.
     ///
-    /// This is shorthand for calling [`Board::seed()`] followed by [`Board::solve()`].
+    /// This is shorthand for calling [`Board::seed()`] followed by [`Board::solve()`],
+    /// except the search is bounded: if it needs more than
+    /// [`GENERATE_GUESS_BUDGET`] guesses, this gives up and returns `false`.
+    /// Some seeds of irregular (jigsaw) boards would otherwise take practically
+    /// forever. Callers should retry (with a fresh board, and for jigsaw boards,
+    /// ideally a fresh region map) when this returns `false`.
     pub fn generate(&mut self) -> bool {
         self.seed();
-        self.solve()
+        let mut budget = GENERATE_GUESS_BUDGET;
+        self.solve_within(&mut budget)
     }
 }
 
@@ -106,5 +118,29 @@ mod test {
         println!("--- Solved ---");
         println!("{board}");
         assert!(board.validate(true).is_ok());
+    }
+
+    /// Some seeds of a jigsaw board send the backtracking search into an
+    /// (effectively) endless exploration. `generate()` must give up and
+    /// report failure instead, so callers can retry with a new seed/map.
+    #[test]
+    fn generate_irregular_terminates() {
+        let (tx, rx) = std::sync::mpsc::channel();
+        std::thread::spawn(move || {
+            let mut solved = 0;
+            for _ in 0..60 {
+                let map = IrregularMap::generate(&BoardSize::X9).unwrap();
+                let mut board = Board::new(&BoardSize::X9, RegionKind::Irregular { map });
+                if board.generate() {
+                    assert!(board.validate(true).is_ok());
+                    solved += 1;
+                }
+            }
+            tx.send(solved).unwrap();
+        });
+        let solved = rx
+            .recv_timeout(std::time::Duration::from_secs(60))
+            .expect("generate() did not finish in time");
+        assert!(solved > 0);
     }
 }

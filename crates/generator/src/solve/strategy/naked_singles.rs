@@ -6,9 +6,9 @@ pub struct NakedSingles;
 impl NakedSingles {
     fn get_naked_single(board: &Board) -> Option<(Coord, u8)> {
         let max_cells = board.size.max_cells() as usize;
-        for row in 0..max_cells {
-            for col in 0..max_cells {
-                if let Cell::Notes(notes) = &board.grid[row][col]
+        for (row, cells) in board.grid.iter().enumerate().take(max_cells) {
+            for (col, cell) in cells.iter().enumerate().take(max_cells) {
+                if let Cell::Notes(notes) = cell
                     && notes.len() == 1
                 {
                     // safe to unwrap since we checked len() == 1

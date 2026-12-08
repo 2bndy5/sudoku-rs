@@ -24,11 +24,29 @@ def --wrapped "nur cli" [
     run-cmd cargo run --bin sudoku-gen --features bin -- ...$args
 }
 
-# Run the bevy-based game
+# Run the desktop build of the dioxus-based game.
 def --wrapped "nur game" [
     ...args: string # Arguments that get passed to the binary.
 ] {
-    run-cmd cargo run -p sudoku-game -- ...$args
+    run-cmd dx serve -p sudoku-dioxus --features desktop --platform desktop -- ...$args
+}
+
+# Serve the dioxus-based game (web) with hot-reload.
+#
+# Requires dioxus-cli (`dx`) installed.
+def --wrapped "nur web" [
+    ...args: string # Arguments that get passed to `dx serve`.
+] {
+    run-cmd dx serve -p sudoku-dioxus --features web --platform web ...$args
+}
+
+# Bundle the dioxus-based game (web) for static hosting.
+#
+# Requires dioxus-cli (`dx`) installed.
+def --wrapped "nur web-build" [
+    ...args: string # Arguments that get passed to `dx bundle`.
+] {
+    run-cmd dx bundle -p sudoku-dioxus --features web --platform web --release --profile web-release ...$args
 }
 
 # Run the test suite and collect coverage data.

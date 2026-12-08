@@ -154,9 +154,9 @@ impl RegionMap {
     fn get_region_cells(&self, region: u8) -> Vec<Coord> {
         let mut cells = Vec::new();
         let max_cells = self.size.max_cells() as usize;
-        for row in 0..max_cells {
-            for col in 0..max_cells {
-                if self.regions[row][col] == region {
+        for (row, row_cells) in self.regions.iter().enumerate().take(max_cells) {
+            for (col, &cell_region) in row_cells.iter().enumerate().take(max_cells) {
+                if cell_region == region {
                     cells.push(Coord { row, col });
                 }
             }

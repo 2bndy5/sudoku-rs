@@ -13,10 +13,10 @@ impl Board {
     /// Internally, this is used to check if a solving [`Strategy`]
     /// has made the board unsolvable.
     pub fn has_unsolvable_cells(&self) -> bool {
-        let max_cells = self.size.max_cells();
-        for row in 0..max_cells as usize {
-            for col in 0..max_cells as usize {
-                if let Cell::Notes(notes) = &self.grid[row][col]
+        let max_cells = self.size.max_cells() as usize;
+        for cells in self.grid.iter().take(max_cells) {
+            for cell in cells.iter().take(max_cells) {
+                if let Cell::Notes(notes) = cell
                     && notes.is_empty()
                 {
                     return true;
@@ -35,12 +35,12 @@ impl Board {
         let max_cells = self.size.max_cells() as usize;
         let mut min_notes = max_cells;
         let mut target_cell = None;
-        for row in 0..max_cells {
+        for (row, cells) in self.grid.iter().enumerate().take(max_cells) {
             if min_notes == 1 {
                 break; // can't do better than this
             }
-            for col in 0..max_cells {
-                if let Cell::Notes(notes) = &self.grid[row][col] {
+            for (col, cell) in cells.iter().enumerate().take(max_cells) {
+                if let Cell::Notes(notes) = cell {
                     let len = notes.len();
                     if len < min_notes && len > 0 {
                         min_notes = len;
@@ -59,6 +59,17 @@ impl Board {
     ///
     /// Returns `true` if the board was solved, or `false` if it is unsolvable.
     pub fn solve(&mut self) -> bool {
+        let mut unlimited = u32::MAX;
+        self.solve_within(&mut unlimited)
+    }
+
+    /// Same as [`Board::solve()`], but gives up (returning `false`) once
+    /// `budget` guesses have been made.
+    ///
+    /// Each guess made by the backtracking algorithm decrements `budget`.
+    /// This bounds the time spent on boards whose search space explodes,
+    /// which happens for some irregular (jigsaw) region maps.
+    pub(crate) fn solve_within(&mut self, budget: &mut u32) -> bool {
         if self.has_unsolvable_cells() {
             return false;
         }
@@ -81,7 +92,7 @@ impl Board {
 
         if HiddenSets::apply(self) {
             // don't guess yet, restart with the new notes
-            return self.solve();
+            return self.solve_within(budget);
         }
 
         // next find cell with the least notes remaining
@@ -89,10 +100,14 @@ impl Board {
             && let Cell::Notes(notes) = &self.grid[coord.row][coord.col]
         {
             for note in notes {
+                if *budget == 0 {
+                    return false;
+                }
+                *budget -= 1;
                 let mut new_board = Box::new(self.clone());
                 // println!("guessing {note} for {coord}");
                 new_board.set_cell(coord, note);
-                if new_board.solve() {
+                if new_board.solve_within(budget) {
                     *self = *new_board;
                     return true;
                 }
