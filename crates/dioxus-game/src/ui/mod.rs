@@ -1,0 +1,220 @@
+//! Shared UI state and the screens built on it.
+
+pub mod board;
+pub mod controls;
+pub mod play;
+
+use crate::game::{Game, Input, TapOutcome};
+use crate::generate::NewGameOptions;
+use dioxus::prelude::*;
+use sudoku_gen::Coord;
+use web_time::Instant;
+
+/// Which screen is shown.
+#[derive(Clone, Copy, PartialEq, Debug, Default)]
+pub enum Screen {
+    #[default]
+    Home,
+    NewGame,
+    Generating(NewGameOptions),
+    Playing,
+    Solved,
+}
+
+/// What the caller should do with storage after a state change.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub enum Persist {
+    Save,
+    Clear,
+}
+
+/// All UI state, shared through a context [`Signal`].
+#[derive(Clone, Debug)]
+pub struct AppState {
+    pub screen: Screen,
+    pub game: Option<Game>,
+    /// The last rejected cell and a counter that restarts its animation.
+    pub shake: Option<(Coord, u32)>,
+    /// When the current play session started, and the game's elapsed time then.
+    session: (Instant, u64),
+}
+
+impl Default for AppState {
+    fn default() -> Self {
+        Self {
+            screen: Screen::default(),
+            game: None,
+            shake: None,
+            session: (Instant::now(), 0),
+        }
+    }
+}
+
+impl AppState {
+    /// Start (or resume) playing `game`.
+    pub fn activate(&mut self, game: Game) {
+        self.session = (Instant::now(), game.elapsed_secs);
+        self.game = Some(game);
+        self.shake = None;
+        self.screen = Screen::Playing;
+    }
+
+    pub fn select(&mut self, input: Input) {
+        if let Some(game) = self.game.as_mut() {
+            game.select(input);
+        }
+    }
+
+    pub fn toggle_notes(&mut self) {
+        if let Some(game) = self.game.as_mut() {
+            game.toggle_notes();
+        }
+    }
+
+    /// Update the game's elapsed time from the current session.
+    pub fn sync_elapsed(&mut self) {
+        let (start, base) = self.session;
+        if let Some(game) = self.game.as_mut() {
+            game.elapsed_secs = base + start.elapsed().as_secs();
+        }
+    }
+
+    fn after_change(&mut self) -> Persist {
+        self.sync_elapsed();
+        if self.game.as_ref().is_some_and(Game::is_solved) {
+            self.screen = Screen::Solved;
+            Persist::Clear
+        } else {
+            Persist::Save
+        }
+    }
+
+    /// Tap a cell with the selected input.
+    pub fn tap(&mut self, coord: Coord) -> Option<Persist> {
+        let outcome = self.game.as_mut()?.tap(coord);
+        match outcome {
+            TapOutcome::Changed => Some(self.after_change()),
+            TapOutcome::Rejected => {
+                let nonce = self.shake.map_or(0, |(_, n)| n) + 1;
+                self.shake = Some((coord, nonce));
+                None
+            }
+            TapOutcome::Ignored => None,
+        }
+    }
+
+    pub fn undo(&mut self) -> Option<Persist> {
+        if self.game.as_mut()?.undo() {
+            Some(self.after_change())
+        } else {
+            None
+        }
+    }
+}
+
+/// Apply a [`Persist`] request to storage.
+pub fn persist(state: &AppState, what: Option<Persist>) {
+    match (what, state.game.as_ref()) {
+        (Some(Persist::Save), Some(game)) => crate::save::store(game),
+        (Some(Persist::Clear), _) => crate::save::clear(),
+        _ => {}
+    }
+}
+
+/// The shared app state.
+pub fn use_app() -> Signal<AppState> {
+    use_context::<Signal<AppState>>()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::generate::generate_game;
+    use sudoku_gen::Difficulty;
+
+    fn playing(size: u8) -> AppState {
+        let game = generate_game(NewGameOptions {
+            size,
+            irregular: false,
+            difficulty: Difficulty::Easy,
+        });
+        let mut st = AppState::default();
+        st.activate(game);
+        st
+    }
+
+    fn blanks(g: &Game) -> Vec<(Coord, u8)> {
+        let n = g.max_cells() as usize;
+        let mut out = vec![];
+        for row in 0..n {
+            for col in 0..n {
+                let c = Coord { row, col };
+                if g.cells[row][col].value.is_none() {
+                    out.push((c, g.solution_value(c).unwrap()));
+                }
+            }
+        }
+        out
+    }
+
+    #[test]
+    fn activate_switches_to_playing() {
+        let st = playing(4);
+        assert_eq!(st.screen, Screen::Playing);
+        assert!(st.game.is_some());
+    }
+
+    #[test]
+    fn changed_tap_asks_to_save() {
+        let mut st = playing(4);
+        let (c, v) = blanks(st.game.as_ref().unwrap())[0];
+        st.select(Input::Number(v));
+        assert_eq!(st.tap(c), Some(Persist::Save));
+        assert_eq!(st.shake, None);
+    }
+
+    #[test]
+    fn rejected_tap_bumps_shake_nonce() {
+        let mut st = playing(4);
+        let g = st.game.as_ref().unwrap();
+        let n = g.max_cells() as usize;
+        let given = (0..n * n)
+            .map(|i| Coord {
+                row: i / n,
+                col: i % n,
+            })
+            .find(|c| g.cells[c.row][c.col].given)
+            .unwrap();
+        let other = (g.cells[given.row][given.col].value.unwrap() + 1) % n as u8;
+        st.select(Input::Number(other));
+        assert_eq!(st.tap(given), None);
+        assert_eq!(st.shake, Some((given, 1)));
+        st.tap(given);
+        assert_eq!(st.shake, Some((given, 2)));
+    }
+
+    #[test]
+    fn solving_moves_to_solved_and_clears_save() {
+        let mut st = playing(4);
+        let blanks = blanks(st.game.as_ref().unwrap());
+        let (last, rest) = blanks.split_last().unwrap();
+        for (c, v) in rest {
+            st.select(Input::Number(*v));
+            assert_eq!(st.tap(*c), Some(Persist::Save));
+            st.select(Input::Number(*v));
+        }
+        st.select(Input::Number(last.1));
+        assert_eq!(st.tap(last.0), Some(Persist::Clear));
+        assert_eq!(st.screen, Screen::Solved);
+    }
+
+    #[test]
+    fn undo_asks_to_save_only_when_something_changed() {
+        let mut st = playing(4);
+        assert_eq!(st.undo(), None);
+        let (c, v) = blanks(st.game.as_ref().unwrap())[0];
+        st.select(Input::Number(v));
+        st.tap(c);
+        assert_eq!(st.undo(), Some(Persist::Save));
+    }
+}
