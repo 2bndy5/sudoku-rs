@@ -1,6 +1,7 @@
 version: "0.2"
 words:
   - 2bndy5
+  - appbar
   - bindgen
   - binstall
   - bndy
@@ -42,6 +43,7 @@ words:
   - timeit
   - undoable
   - viewports
+  - visibilitychange
   - webkit
   - webview
   - winit
