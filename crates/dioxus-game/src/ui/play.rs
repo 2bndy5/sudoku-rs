@@ -3,37 +3,57 @@
 use super::board::BoardView;
 use super::controls::{Controls, control_columns};
 use super::{Screen, persist, use_app};
+use crate::game::Game;
 use dioxus::prelude::*;
+use sudoku_gen::RegionKind;
 
 #[component]
 pub fn Play() -> Element {
     let mut app = use_app();
-    let n = app.read().game.as_ref().map_or(9, |g| g.max_cells());
-    let solved = app.read().screen == Screen::Solved;
+    let state = app.read();
+    let n = state.game.as_ref().map_or(9, |g| g.max_cells());
+    let title = state.game.as_ref().map(game_title).unwrap_or_default();
+    let solved = state.screen == Screen::Solved;
+    drop(state);
     let (pcols, lcols) = control_columns(n);
     let prows = n.div_ceil(pcols);
     let lrows = n.div_ceil(lcols);
     rsx! {
-        main {
-            class: "play",
-            style: "--pcols: {pcols}; --lcols: {lcols}; --prows: {prows}; --lrows: {lrows};",
-            button {
-                class: "menu-link",
-                title: "Menu",
-                "aria-label": "Menu",
-                onclick: move |_| {
-                    let what = app.write().go_home();
-                    persist(&app.read(), what);
-                },
-                "☰"
+        div { class: "game",
+            header { class: "appbar",
+                button {
+                    class: "menu-link",
+                    title: "Menu",
+                    "aria-label": "Menu",
+                    onclick: move |_| {
+                        let what = app.write().go_home();
+                        persist(&app.read(), what);
+                    },
+                    "☰"
+                }
+                span { class: "title", "{title}" }
             }
-            BoardView {}
-            Controls {}
+            main {
+                class: "play",
+                style: "--pcols: {pcols}; --lcols: {lcols}; --prows: {prows}; --lrows: {lrows};",
+                BoardView {}
+                Controls {}
+            }
             if solved {
                 SolvedOverlay {}
             }
         }
     }
+}
+
+/// The app bar's description of `game`, e.g. "9×9 · Hard · Jigsaw".
+pub fn game_title(game: &Game) -> String {
+    let n = game.max_cells();
+    let mut title = format!("{n}×{n} · {}", game.difficulty.as_str());
+    if matches!(game.kind, RegionKind::Irregular { .. }) {
+        title.push_str(" · Jigsaw");
+    }
+    title
 }
 
 /// Format seconds as `m:ss` (or `h:mm:ss` past an hour).
@@ -72,7 +92,25 @@ fn SolvedOverlay() -> Element {
 
 #[cfg(test)]
 mod tests {
-    use super::format_time;
+    use super::{format_time, game_title};
+
+    #[test]
+    fn titles_describe_the_game() {
+        use crate::generate::{NewGameOptions, generate_game};
+        use sudoku_gen::Difficulty;
+        let g = generate_game(NewGameOptions {
+            size: 9,
+            irregular: true,
+            difficulty: Difficulty::Hard,
+        });
+        assert_eq!(game_title(&g), "9×9 · Hard · Jigsaw");
+        let g = generate_game(NewGameOptions {
+            size: 4,
+            irregular: false,
+            difficulty: Difficulty::Easy,
+        });
+        assert_eq!(game_title(&g), "4×4 · Easy");
+    }
 
     #[test]
     fn formats_time() {

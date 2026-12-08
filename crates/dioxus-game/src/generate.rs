@@ -24,28 +24,42 @@ impl Default for NewGameOptions {
     }
 }
 
-/// Generate a solution and puzzle for `opts`.
+/// Generate a solution and puzzle for `opts`, retrying until it succeeds.
+#[cfg(test)]
 pub fn generate_game(opts: NewGameOptions) -> Game {
+    loop {
+        if let Some(game) = try_generate_game(opts) {
+            return game;
+        }
+    }
+}
+
+/// Make one attempt at generating a game for `opts`.
+///
+/// Returns `None` when the attempt gave up (see `Board::generate()`), which
+/// happens for some jigsaw maps; each attempt uses a fresh map. Callers on
+/// the UI thread can yield between attempts.
+pub fn try_generate_game(opts: NewGameOptions) -> Option<Game> {
     let size = BoardSize::from(opts.size);
     let max_cells = size.max_cells();
-    let irregular = opts.irregular && max_cells <= 9;
-    let solution = loop {
-        // A jigsaw map may have no solution, so pick a fresh map on each attempt.
-        let kind = if irregular {
-            match IrregularMap::generate(&size) {
-                Ok(map) => RegionKind::Irregular { map },
-                Err(_) => continue,
-            }
-        } else {
-            RegionKind::Regular
-        };
-        let mut board = Board::new(&size, kind);
-        if board.generate() {
-            break board;
+    let kind = if opts.irregular && max_cells <= 9 {
+        RegionKind::Irregular {
+            map: IrregularMap::generate(&size).ok()?,
         }
+    } else {
+        RegionKind::Regular
     };
+    let mut solution = Board::new(&size, kind);
+    if !solution.generate() {
+        return None;
+    }
     let puzzle = opts.difficulty.make_puzzle(&solution);
-    Game::from_puzzle(&puzzle, solution, opts.difficulty, region_hues(max_cells))
+    Some(Game::from_puzzle(
+        &puzzle,
+        solution,
+        opts.difficulty,
+        region_hues(max_cells),
+    ))
 }
 
 /// `count` hues evenly spaced over 360 degrees, in random order.
@@ -119,6 +133,31 @@ mod tests {
         });
         rx.recv_timeout(std::time::Duration::from_secs(30))
             .expect("irregular generation did not finish in time");
+    }
+
+    #[test]
+    fn single_attempt_succeeds_for_regular_boards() {
+        for size in [4u8, 9, 16] {
+            let g = try_generate_game(NewGameOptions {
+                size,
+                ..Default::default()
+            });
+            assert_eq!(g.map(|g| g.max_cells()), Some(size));
+        }
+    }
+
+    #[test]
+    fn single_jigsaw_attempts_eventually_succeed() {
+        let opts = NewGameOptions {
+            size: 9,
+            irregular: true,
+            difficulty: Difficulty::Easy,
+        };
+        let game = (0..200).find_map(|_| try_generate_game(opts));
+        assert!(matches!(
+            game.map(|g| g.kind),
+            Some(RegionKind::Irregular { .. })
+        ));
     }
 
     #[test]

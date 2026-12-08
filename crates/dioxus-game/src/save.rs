@@ -98,19 +98,22 @@ impl SaveData {
                 solution.set_cell(Coord { row, col }, *v);
             }
         }
+        // Only bits for values 0..n are meaningful.
+        let note_mask = ((1u32 << n) - 1) as u16;
         let mut game = Game::from_puzzle(&solution, solution.clone(), difficulty, self.region_hues);
         for row in 0..n {
             for col in 0..n {
                 let value = self.values[row][col];
                 let given = self.given[row][col];
-                if given && value.is_none() {
+                let solved_value = self.solution[row][col];
+                if given && value != Some(solved_value) {
                     return None;
                 }
                 game.cells[row][col] = PlayerCell {
                     value,
-                    notes: Notes::from_bits(self.notes[row][col]),
+                    notes: Notes::from_bits(self.notes[row][col] & note_mask),
                     given,
-                    wrong: value.is_some_and(|v| v != self.solution[row][col]),
+                    wrong: value.is_some_and(|v| v != solved_value),
                 };
             }
         }
@@ -282,6 +285,32 @@ mod tests {
         let mut v: serde_json::Value = serde_json::from_str(&to_json(&g)).unwrap();
         v["version"] = 2.into();
         assert!(from_json(&v.to_string()).is_none());
+    }
+
+    #[test]
+    fn load_masks_out_of_range_note_bits() {
+        let g = played(4, false);
+        let mut data = SaveData::from(&g);
+        let (r, c) = (0..4)
+            .flat_map(|r| (0..4).map(move |c| (r, c)))
+            .find(|&(r, c)| data.values[r][c].is_none())
+            .unwrap();
+        data.notes[r][c] = 0b1111_0000 | 0b0001; // values 4..7 don't exist on 4x4
+        let back = data.into_game().unwrap();
+        let notes: Vec<u8> = back.cells[r][c].notes.iter().collect();
+        assert_eq!(notes, vec![0]);
+    }
+
+    #[test]
+    fn load_rejects_givens_that_differ_from_solution() {
+        let g = played(4, false);
+        let mut data = SaveData::from(&g);
+        let (r, c) = (0..4)
+            .flat_map(|r| (0..4).map(move |c| (r, c)))
+            .find(|&(r, c)| data.given[r][c])
+            .unwrap();
+        data.values[r][c] = Some((data.solution[r][c] + 1) % 4);
+        assert!(data.into_game().is_none());
     }
 
     #[test]

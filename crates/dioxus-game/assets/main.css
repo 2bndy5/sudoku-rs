@@ -19,7 +19,11 @@
   --player: hsl(205 85% 78%);
   --gap: 6px;
   --pad: 12px;
-  --menu-space: 40px;
+  --appbar-h: 48px;
+  --safe-t: env(safe-area-inset-top, 0px);
+  --safe-r: env(safe-area-inset-right, 0px);
+  --safe-b: env(safe-area-inset-bottom, 0px);
+  --safe-l: env(safe-area-inset-left, 0px);
   --region-sat: 50%;
   --region-light: 55%;
 }
@@ -52,15 +56,70 @@ button {
 
 /* ---------- playing screen layout ---------- */
 
-.play {
+/*
+ * --avail-w / --avail-h: the space left for the board and controls after the
+ * app bar and the device's safe areas (notches, rounded corners, home bar).
+ * dvh tracks mobile browser toolbars; vh is the fallback for older browsers.
+ */
+.game {
+  --avail-w: calc(100vw - var(--safe-l) - var(--safe-r));
+  --avail-h: calc(100vh - var(--appbar-h) - var(--safe-t) - var(--safe-b));
   height: 100vh;
-  height: 100dvh;
+  display: flex;
+  flex-direction: column;
+}
+
+@supports (height: 100dvh) {
+  .game {
+    --avail-h: calc(100dvh - var(--appbar-h) - var(--safe-t) - var(--safe-b));
+    height: 100dvh;
+  }
+}
+
+.appbar {
+  flex: none;
+  height: calc(var(--appbar-h) + var(--safe-t));
+  padding: var(--safe-t) calc(8px + var(--safe-r)) 0 calc(8px + var(--safe-l));
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  background: #202225;
+  border-bottom: 1px solid var(--btn-border);
+}
+
+.appbar .menu-link {
+  width: 36px;
+  height: 36px;
+  padding: 0;
+  border-radius: 8px;
+  border: 1px solid var(--btn-border);
+  background: var(--btn-bg);
+  font-size: 18px;
+  line-height: 1;
+}
+
+.appbar .title {
+  font-weight: 600;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.appbar .subtitle {
+  color: var(--muted);
+  font-weight: 400;
+}
+
+.play {
+  flex: 1;
+  min-height: 0;
   width: 100%;
   display: flex;
   align-items: center;
   justify-content: center;
   gap: calc(var(--gap) * 2);
-  padding: var(--pad);
+  padding: var(--pad) calc(var(--pad) + var(--safe-r)) calc(var(--pad) + var(--safe-b))
+    calc(var(--pad) + var(--safe-l));
   overflow: hidden;
 }
 
@@ -125,7 +184,7 @@ button {
   .play {
     --btn: min(
       52px,
-      calc((100vw - 2 * var(--pad) - (var(--pcols) - 1) * var(--gap)) / var(--pcols))
+      calc((var(--avail-w) - 2 * var(--pad) - (var(--pcols) - 1) * var(--gap)) / var(--pcols))
     );
   }
 
@@ -135,9 +194,9 @@ button {
 
   .board {
     --board: min(
-      calc(100vw - 2 * var(--pad)),
+      calc(var(--avail-w) - 2 * var(--pad)),
       calc(
-        100dvh - 2 * var(--pad) - 2 * var(--gap) -
+        var(--avail-h) - 2 * var(--pad) - 2 * var(--gap) -
           (var(--prows) + 1) * (var(--btn) + var(--gap))
       )
     );
@@ -148,14 +207,12 @@ button {
 @media (orientation: landscape) {
   .play {
     flex-direction: row;
-    /* Keep the board clear of the corner Menu button. */
-    padding-inline-start: calc(var(--pad) + var(--menu-space));
   }
 
   .play {
     --btn: min(
       56px,
-      calc((100dvh - 2 * var(--pad) - var(--lrows) * var(--gap)) / (var(--lrows) + 1))
+      calc((var(--avail-h) - 2 * var(--pad) - var(--lrows) * var(--gap)) / (var(--lrows) + 1))
     );
   }
 
@@ -165,8 +222,8 @@ button {
 
   .board {
     --board: min(
-      calc(100dvh - 2 * var(--pad)),
-      calc(100vw - 2 * var(--pad) - var(--menu-space) - 2 * var(--gap) - max(var(--lcols), 3) * (var(--btn) + var(--gap)))
+      calc(var(--avail-h) - 2 * var(--pad)),
+      calc(var(--avail-w) - 2 * var(--pad) - 2 * var(--gap) - max(var(--lcols), 3) * (var(--btn) + var(--gap)))
     );
   }
 }
@@ -261,7 +318,8 @@ button {
   align-items: center;
   justify-content: center;
   gap: 16px;
-  padding: var(--pad);
+  padding: calc(var(--pad) + var(--safe-t)) calc(var(--pad) + var(--safe-r))
+    calc(var(--pad) + var(--safe-b)) calc(var(--pad) + var(--safe-l));
 }
 
 .menu h1 {
@@ -390,18 +448,7 @@ button {
   margin-top: 0;
 }
 
-/* Way back to the menus from a game (top corner, before the board in reading order). */
-.menu-link {
-  position: fixed;
-  top: 8px;
-  inset-inline-start: 8px;
-  width: 36px;
-  height: 36px;
-  padding: 0;
-  border-radius: 8px;
-  border: 1px solid var(--btn-border);
-  background: rgb(43 45 49 / 0.85);
-  font-size: 18px;
-  line-height: 1;
-  z-index: 1;
+.opt:disabled {
+  opacity: 0.35;
+  cursor: default;
 }

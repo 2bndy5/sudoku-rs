@@ -33,7 +33,17 @@ self.addEventListener("message", (event) => {
       return false;
     }
   });
-  event.waitUntil(caches.open(CACHE).then((c) => c.addAll(sameOrigin)));
+  // Cache this build's assets, then drop assets from older builds (dx puts
+  // a content hash in asset file names, so old entries are never reused).
+  const keep = new Set([...PRECACHE, ...sameOrigin].map((u) => new URL(u, self.location).href));
+  event.waitUntil(
+    caches.open(CACHE).then(async (c) => {
+      await c.addAll(sameOrigin);
+      for (const req of await c.keys()) {
+        if (!keep.has(req.url)) await c.delete(req);
+      }
+    }),
+  );
 });
 
 self.addEventListener("fetch", (event) => {
@@ -45,8 +55,11 @@ self.addEventListener("fetch", (event) => {
     event.respondWith(
       fetch(req)
         .then((res) => {
-          const copy = res.clone();
-          caches.open(CACHE).then((c) => c.put("./", copy));
+          // Never replace the cached page with an error page from the host.
+          if (res.ok) {
+            const copy = res.clone();
+            caches.open(CACHE).then((c) => c.put("./", copy));
+          }
           return res;
         })
         .catch(() => caches.match("./")),

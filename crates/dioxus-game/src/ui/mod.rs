@@ -36,8 +36,11 @@ pub struct AppState {
     pub game: Option<Game>,
     /// The last rejected cell and a counter that restarts its animation.
     pub shake: Option<(Coord, u32)>,
-    /// When the current play session started, and the game's elapsed time then.
-    session: (Instant, u64),
+    /// The game's elapsed time when the clock last (re)started, and when that
+    /// was; `None` while the clock is paused (page hidden).
+    clock: (u64, Option<Instant>),
+    /// The page's size in CSS px; (0, 0) until measured.
+    pub viewport: (f64, f64),
 }
 
 impl Default for AppState {
@@ -46,7 +49,8 @@ impl Default for AppState {
             screen: Screen::default(),
             game: None,
             shake: None,
-            session: (Instant::now(), 0),
+            clock: (0, Some(Instant::now())),
+            viewport: (0.0, 0.0),
         }
     }
 }
@@ -54,7 +58,7 @@ impl Default for AppState {
 impl AppState {
     /// Start (or resume) playing `game`.
     pub fn activate(&mut self, game: Game) {
-        self.session = (Instant::now(), game.elapsed_secs);
+        self.clock = (game.elapsed_secs, Some(Instant::now()));
         self.game = Some(game);
         self.shake = None;
         self.screen = Screen::Playing;
@@ -112,11 +116,29 @@ impl AppState {
         }
     }
 
-    /// Update the game's elapsed time from the current session.
+    /// Update the game's elapsed time from the clock.
     pub fn sync_elapsed(&mut self) {
-        let (start, base) = self.session;
+        let (base, since) = self.clock;
         if let Some(game) = self.game.as_mut() {
-            game.elapsed_secs = base + start.elapsed().as_secs();
+            game.elapsed_secs = base + since.map_or(0, |t| t.elapsed().as_secs());
+        }
+    }
+
+    /// Stop the clock (the page was hidden). Asks to save an unfinished game
+    /// so the time played so far isn't lost.
+    pub fn pause_clock(&mut self) -> Option<Persist> {
+        self.sync_elapsed();
+        if let Some(game) = self.game.as_ref() {
+            self.clock = (game.elapsed_secs, None);
+        }
+        let unfinished = self.game.as_ref().is_some_and(|g| !g.is_solved());
+        (unfinished && matches!(self.screen, Screen::Playing)).then_some(Persist::Save)
+    }
+
+    /// Restart the clock (the page is visible again).
+    pub fn resume_clock(&mut self) {
+        if self.clock.1.is_none() {
+            self.clock.1 = Some(Instant::now());
         }
     }
 
@@ -298,5 +320,28 @@ mod tests {
         assert_eq!(st.screen, Screen::Home);
         assert!(st.resume());
         assert_eq!(st.game.as_ref().unwrap().cells[c.row][c.col].value, Some(v));
+    }
+
+    #[test]
+    fn clock_stops_while_paused() {
+        let mut st = playing(4);
+        st.pause_clock();
+        let frozen = st.game.as_ref().unwrap().elapsed_secs;
+        std::thread::sleep(std::time::Duration::from_millis(1100));
+        st.sync_elapsed();
+        assert_eq!(st.game.as_ref().unwrap().elapsed_secs, frozen);
+        st.resume_clock();
+        std::thread::sleep(std::time::Duration::from_millis(1100));
+        st.sync_elapsed();
+        assert_eq!(st.game.as_ref().unwrap().elapsed_secs, frozen + 1);
+    }
+
+    #[test]
+    fn pausing_asks_to_save_an_unfinished_game() {
+        let mut st = playing(4);
+        assert_eq!(st.pause_clock(), Some(Persist::Save));
+        st.screen = Screen::Home;
+        st.game = None;
+        assert_eq!(st.pause_clock(), None);
     }
 }

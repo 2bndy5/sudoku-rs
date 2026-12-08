@@ -1,7 +1,7 @@
 //! Home, New game and Generating screens.
 
 use super::{Screen, persist, use_app};
-use crate::generate::{NewGameOptions, generate_game};
+use crate::generate::{NewGameOptions, try_generate_game};
 use crate::platform::next_frame;
 use crate::ui::Persist;
 use dioxus::prelude::*;
@@ -14,6 +14,23 @@ const DIFFICULTIES: [Difficulty; 4] = [
     Difficulty::Hard,
     Difficulty::Expert,
 ];
+
+/// Smallest comfortable cell size (CSS px) for reading and tapping.
+const MIN_CELL_PX: f64 = 28.0;
+/// Height of the in-game app bar plus page padding (CSS px), kept in sync with main.css.
+const APPBAR_PX: f64 = 48.0;
+const PAD_PX: f64 = 12.0;
+
+/// Does a `size`x`size` board fit a `viewport` (width, height in CSS px)
+/// with cells of at least [`MIN_CELL_PX`]? An unknown viewport (0x0, e.g.
+/// on desktop before it is measured) allows every size.
+pub fn size_fits(size: u8, (width, height): (f64, f64)) -> bool {
+    if width <= 0.0 || height <= 0.0 {
+        return true;
+    }
+    let available = width.min(height - APPBAR_PX) - 2.0 * PAD_PX;
+    f64::from(size) * MIN_CELL_PX <= available
+}
 
 #[component]
 pub fn Home() -> Element {
@@ -40,9 +57,15 @@ pub fn NewGameMenu() -> Element {
     let mut opts = use_signal(NewGameOptions::default);
     let current = opts();
     let jigsaw_allowed = current.size <= 9;
+    let viewport = app.read().viewport;
+    let fits = move |size| size_fits(size, viewport);
+    let chosen_fits = fits(current.size);
+    let some_too_big = SIZES.iter().any(|&s| !fits(s));
 
     let start = move |_| {
-        app.write().start_generation(opts());
+        if chosen_fits {
+            app.write().start_generation(opts());
+        }
     };
 
     rsx! {
@@ -56,6 +79,7 @@ pub fn NewGameMenu() -> Element {
                             key: "{size}",
                             class: if current.size == size { "opt active" } else { "opt" },
                             "aria-pressed": "{current.size == size}",
+                            disabled: !fits(size),
                             onclick: move |_| {
                                 let mut o = opts.write();
                                 o.size = size;
@@ -67,6 +91,9 @@ pub fn NewGameMenu() -> Element {
                         }
                     }
                 }
+            }
+            if some_too_big {
+                p { class: "hint", "Larger boards need a bigger screen." }
             }
             label { class: if jigsaw_allowed { "check" } else { "check disabled" },
                 input {
@@ -96,7 +123,7 @@ pub fn NewGameMenu() -> Element {
             }
             div { class: "row",
                 button { class: "menu-btn", onclick: move |_| app.write().screen = Screen::Home, "Back" }
-                button { class: "menu-btn primary", onclick: start, "Start" }
+                button { class: "menu-btn primary", disabled: !chosen_fits, onclick: start, "Start" }
             }
         }
     }
@@ -112,13 +139,46 @@ pub fn Generating(opts: NewGameOptions) -> Element {
         // Let the "Generating…" screen paint before the blocking work.
         next_frame().await;
         next_frame().await;
-        let game = generate_game(opts);
+        // Yield between attempts so a run of failed jigsaw maps never
+        // freezes the page.
+        let game = loop {
+            if let Some(game) = try_generate_game(opts) {
+                break game;
+            }
+            next_frame().await;
+        };
         app.write().finish_generation(game);
         persist(&app.read(), Some(Persist::Save));
     });
     rsx! {
         main { class: "menu",
             p { class: "generating", "Generating…" }
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn small_phones_cannot_pick_large_boards() {
+        // 320x568 phone (portrait)
+        assert!(size_fits(9, (320.0, 568.0)));
+        assert!(!size_fits(12, (320.0, 568.0)));
+        assert!(!size_fits(16, (320.0, 568.0)));
+        // 390x844 phone (portrait)
+        assert!(size_fits(12, (390.0, 844.0)));
+        assert!(!size_fits(16, (390.0, 844.0)));
+        // tablet / desktop
+        assert!(size_fits(16, (768.0, 1024.0)));
+        assert!(size_fits(16, (1280.0, 800.0)));
+    }
+
+    #[test]
+    fn unknown_viewport_allows_everything() {
+        for size in SIZES {
+            assert!(size_fits(size, (0.0, 0.0)));
         }
     }
 }
