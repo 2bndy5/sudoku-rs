@@ -59,7 +59,8 @@ impl Board {
     ///
     /// Returns `true` if the board was solved, or `false` if it is unsolvable.
     pub fn solve(&mut self) -> bool {
-        self.solve_within(&mut u32::MAX)
+        let mut unlimited = u32::MAX;
+        self.solve_within(&mut unlimited)
     }
 
     /// Same as [`Board::solve()`], but gives up (returning `false`) once
