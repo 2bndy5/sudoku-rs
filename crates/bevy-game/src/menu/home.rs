@@ -1,4 +1,4 @@
-use bevy::{ecs::relationship::RelatedSpawnerCommands, prelude::*};
+use bevy::{ecs::relationship::RelatedSpawnerCommands, prelude::*, ui::Pressed};
 
 use super::{
     AppState, ButtonBgBundle, ButtonTextBundle, MenuState, button_select, menu_screen_root,
@@ -41,32 +41,30 @@ impl MenuButtonType {
 
     /// System to handle main menu button interactions
     fn action(
-        mut interaction_query: Query<(&Interaction, &MenuButton), Changed<Interaction>>,
+        interaction_query: Query<&MenuButton, Added<Pressed>>,
         mut app_exit_writer: MessageWriter<AppExit>,
         mut app_state: ResMut<NextState<AppState>>,
         mut menu_state: ResMut<NextState<MenuState>>,
         mut game_state: ResMut<NextState<GameState>>,
         cached_game: Res<AppCache>,
     ) {
-        for (interaction, menu_button) in &mut interaction_query {
-            if matches!(*interaction, Interaction::Pressed) {
-                let button_type = menu_button.0;
-                match button_type {
-                    MenuButtonType::NewGame => {
-                        menu_state.set(MenuState::NewGame);
+        for menu_button in &interaction_query {
+            let button_type = menu_button.0;
+            match button_type {
+                MenuButtonType::NewGame => {
+                    menu_state.set(MenuState::NewGame);
+                }
+                MenuButtonType::Continue => {
+                    if cached_game.unfinished_game.is_some() {
+                        app_state.set(AppState::Game);
+                        game_state.set(GameState::Loading);
                     }
-                    MenuButtonType::Continue => {
-                        if cached_game.unfinished_game.is_some() {
-                            app_state.set(AppState::Game);
-                            game_state.set(GameState::Loading);
-                        }
-                    }
-                    MenuButtonType::Settings => {
-                        menu_state.set(MenuState::Settings);
-                    }
-                    MenuButtonType::Exit => {
-                        app_exit_writer.write(AppExit::Success);
-                    }
+                }
+                MenuButtonType::Settings => {
+                    menu_state.set(MenuState::Settings);
+                }
+                MenuButtonType::Exit => {
+                    app_exit_writer.write(AppExit::Success);
                 }
             }
         }

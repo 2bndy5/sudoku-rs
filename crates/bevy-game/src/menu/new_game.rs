@@ -1,4 +1,4 @@
-use bevy::{ecs::relationship::RelatedSpawnerCommands, prelude::*};
+use bevy::{ecs::relationship::RelatedSpawnerCommands, prelude::*, ui::Pressed};
 use sudoku_gen::Difficulty;
 
 use super::{
@@ -112,31 +112,27 @@ fn setup_new_game_menu(
 }
 
 fn back_button_listen(
-    mut interaction_query: Query<(&Interaction, &BackButton), Changed<Interaction>>,
+    interaction_query: Query<&BackButton, Added<Pressed>>,
     mut menu_state: ResMut<NextState<MenuState>>,
 ) {
-    for (interaction, _) in &mut interaction_query {
-        if matches!(*interaction, Interaction::Pressed) {
-            menu_state.set(MenuState::Main);
-        }
+    for _ in &interaction_query {
+        menu_state.set(MenuState::Main);
     }
 }
 
 fn start_game(
-    mut interaction_query: Query<(&Interaction, &DifficultySelector), Changed<Interaction>>,
+    interaction_query: Query<&DifficultySelector, Added<Pressed>>,
     mut commands: Commands,
     mut menu_state: ResMut<NextState<MenuState>>,
     mut game_state: ResMut<NextState<GameState>>,
     mut app_state: ResMut<NextState<AppState>>,
 ) {
-    for (interaction, difficulty_selector) in &mut interaction_query {
-        if matches!(*interaction, Interaction::Pressed) {
-            let difficulty: Difficulty = difficulty_selector.0.into();
-            // Store the selected difficulty so the loading system can generate the board
-            commands.insert_resource(SelectedDifficulty(difficulty));
-            menu_state.set(MenuState::Hidden);
-            app_state.set(AppState::Game);
-            game_state.set(GameState::Loading);
-        }
+    for difficulty_selector in &interaction_query {
+        let difficulty: Difficulty = difficulty_selector.0.into();
+        // Store the selected difficulty so the loading system can generate the board
+        commands.insert_resource(SelectedDifficulty(difficulty));
+        menu_state.set(MenuState::Hidden);
+        app_state.set(AppState::Game);
+        game_state.set(GameState::Loading);
     }
 }

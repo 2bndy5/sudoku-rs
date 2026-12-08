@@ -13,7 +13,7 @@ use theme::ThemePlugin;
 mod fonts;
 use fonts::ThemeFontPlugin;
 
-use bevy::{ecs::relationship::RelatedSpawnerCommands, prelude::*};
+use bevy::{ecs::relationship::RelatedSpawnerCommands, prelude::*, ui::Pressed};
 
 #[derive(Component)]
 pub struct SettingsButton(SettingsButtonType);
@@ -48,42 +48,40 @@ impl SettingsButtonType {
 
     /// System to handle menu button interactions
     fn action(
-        mut interaction_query: Query<(&Interaction, &SettingsButton), Changed<Interaction>>,
+        interaction_query: Query<&SettingsButton, Added<Pressed>>,
         mut menu_state: ResMut<NextState<MenuState>>,
         current_menu: Res<State<MenuState>>,
     ) {
-        for (interaction, menu_button) in &mut interaction_query {
-            if matches!(*interaction, Interaction::Pressed) {
-                let button_type = &menu_button.0;
-                match *button_type {
-                    SettingsButtonType::Theme => {
+        for menu_button in &interaction_query {
+            let button_type = &menu_button.0;
+            match *button_type {
+                SettingsButtonType::Theme => {
+                    menu_state.set(MenuState::SettingsTheme);
+                }
+                SettingsButtonType::Hints => {
+                    menu_state.set(MenuState::SettingsHints);
+                }
+                SettingsButtonType::Controls => {
+                    menu_state.set(MenuState::SettingsControls);
+                }
+                SettingsButtonType::About => {
+                    menu_state.set(MenuState::SettingsAbout);
+                }
+                SettingsButtonType::Back => match current_menu.get() {
+                    MenuState::SettingsTheme
+                    | MenuState::SettingsHints
+                    | MenuState::SettingsControls
+                    | MenuState::SettingsAbout => {
+                        menu_state.set(MenuState::Settings);
+                    }
+                    MenuState::SettingsThemeFonts => {
                         menu_state.set(MenuState::SettingsTheme);
                     }
-                    SettingsButtonType::Hints => {
-                        menu_state.set(MenuState::SettingsHints);
+                    MenuState::Settings => {
+                        menu_state.set(MenuState::Main);
                     }
-                    SettingsButtonType::Controls => {
-                        menu_state.set(MenuState::SettingsControls);
-                    }
-                    SettingsButtonType::About => {
-                        menu_state.set(MenuState::SettingsAbout);
-                    }
-                    SettingsButtonType::Back => match current_menu.get() {
-                        MenuState::SettingsTheme
-                        | MenuState::SettingsHints
-                        | MenuState::SettingsControls
-                        | MenuState::SettingsAbout => {
-                            menu_state.set(MenuState::Settings);
-                        }
-                        MenuState::SettingsThemeFonts => {
-                            menu_state.set(MenuState::SettingsTheme);
-                        }
-                        MenuState::Settings => {
-                            menu_state.set(MenuState::Main);
-                        }
-                        _ => {}
-                    },
-                }
+                    _ => {}
+                },
             }
         }
     }
@@ -136,10 +134,7 @@ fn setup_settings_menu(
 ) {
     let font_handle = FontSource::Handle(font_handles.mapping[font_settings.selected].clone());
     commands
-        .spawn((
-            DespawnOnExit(MenuState::Settings),
-            menu_screen_root(),
-        ))
+        .spawn((DespawnOnExit(MenuState::Settings), menu_screen_root()))
         .with_children(|parent| {
             parent
                 .spawn((Node {
@@ -176,10 +171,7 @@ fn setup_hints_settings(
 ) {
     let font_handle = FontSource::Handle(font_handles.mapping[font_settings.selected].clone());
     commands
-        .spawn((
-            DespawnOnExit(MenuState::SettingsHints),
-            menu_screen_root(),
-        ))
+        .spawn((DespawnOnExit(MenuState::SettingsHints), menu_screen_root()))
         .with_children(|root| {
             root.spawn((
                 Text::new("Hints Settings"),

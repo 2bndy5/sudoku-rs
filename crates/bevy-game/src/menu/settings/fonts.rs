@@ -9,6 +9,7 @@ use bevy::{
     input_focus::tab_navigation::TabGroup,
     picking::hover::Hovered,
     prelude::*,
+    ui::Pressed,
     ui_widgets::{ControlOrientation, Scrollbar, ScrollbarThumb},
 };
 
@@ -52,17 +53,15 @@ impl MenuButtonType {
 
     /// System to handle main menu button interactions
     fn action(
-        mut interaction_query: Query<(&Interaction, &MenuButton), Changed<Interaction>>,
+        interaction_query: Query<&MenuButton, Added<Pressed>>,
         mut _menu_state: ResMut<NextState<MenuState>>,
     ) {
-        for (interaction, menu_button) in &mut interaction_query {
-            if matches!(*interaction, Interaction::Pressed) {
-                let button_type = &menu_button.0;
-                match button_type {
-                    MenuButtonType::FontSelector(key) => {
-                        info!("Selected font for preview: {key}");
-                        // menu_state.set(MenuState::NewGame);
-                    }
+        for menu_button in &interaction_query {
+            let button_type = &menu_button.0;
+            match button_type {
+                MenuButtonType::FontSelector(key) => {
+                    info!("Selected font for preview: {key}");
+                    // menu_state.set(MenuState::NewGame);
                 }
             }
         }
@@ -221,8 +220,8 @@ fn scroll_area(font_handles: &Res<FontHandles>) -> impl Bundle {
 /// Converts a font key to a display name.
 fn display_name(font_key: &str) -> String {
     let name = font_key.replace('-', " ");
-    let name = name
-        .split_whitespace()
+
+    name.split_whitespace()
         .map(|word| {
             let mut chars = word.chars();
             match chars.next() {
@@ -231,6 +230,5 @@ fn display_name(font_key: &str) -> String {
             }
         })
         .collect::<Vec<String>>()
-        .join(" ");
-    name
+        .join(" ")
 }

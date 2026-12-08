@@ -1,7 +1,9 @@
 use bevy::{
     app::PluginGroupBuilder,
     color::palettes::{basic::*, css::DARK_CYAN},
+    picking::hover::Hovered,
     prelude::*,
+    ui_widgets::Button,
 };
 
 mod home;
@@ -53,6 +55,7 @@ pub struct ButtonBgBundle {
     pub border_color: BorderColor,
     pub background_color: BackgroundColor,
     pub button: Button,
+    pub hovered: Hovered,
 }
 
 impl Default for ButtonBgBundle {
@@ -73,6 +76,7 @@ impl Default for ButtonBgBundle {
             border_color: BorderColor::all(DARK_CYAN),
             background_color: BackgroundColor(Color::BLACK),
             button: Button,
+            hovered: Hovered::default(),
         }
     }
 }
@@ -114,18 +118,12 @@ pub fn menu_screen_root() -> Node {
 }
 
 /// Function to change the color of a selected button.
-pub fn button_select(
-    mut interaction_query: Query<(&Interaction, &mut BorderColor), Changed<Interaction>>,
-) {
-    for (interaction, mut border_color) in &mut interaction_query {
-        match *interaction {
-            Interaction::Pressed => {}
-            Interaction::Hovered => {
-                *border_color = BorderColor::all(GREEN);
-            }
-            Interaction::None => {
-                *border_color = BorderColor::all(DARK_CYAN);
-            }
-        }
+pub fn button_select(mut interaction_query: Query<(&Hovered, &mut BorderColor), Changed<Hovered>>) {
+    for (hovered, mut border_color) in &mut interaction_query {
+        *border_color = if hovered.get() {
+            BorderColor::all(GREEN)
+        } else {
+            BorderColor::all(DARK_CYAN)
+        };
     }
 }

@@ -1,5 +1,5 @@
-use crate::board::fonts::{FontHandles, FontSetting};
 use super::{MenuState, SettingsButtonType, button_select};
+use crate::board::fonts::{FontHandles, FontSetting};
 
 use bevy::prelude::*;
 
@@ -19,11 +19,7 @@ impl Plugin for AboutPlugin {
     }
 }
 
-fn setup(
-    mut commands: Commands,
-    font_handles: Res<FontHandles>,
-    font_settings: Res<FontSetting>,
-) {
+fn setup(mut commands: Commands, font_handles: Res<FontHandles>, font_settings: Res<FontSetting>) {
     let font_handle = FontSource::Handle(font_handles.mapping[font_settings.selected].clone());
     commands
         .spawn((

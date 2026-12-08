@@ -4,7 +4,7 @@ use crate::{
     menu::{ButtonBgBundle, ButtonTextBundle, menu_screen_root},
 };
 
-use bevy::{ecs::relationship::RelatedSpawnerCommands, prelude::*};
+use bevy::{ecs::relationship::RelatedSpawnerCommands, prelude::*, ui::Pressed};
 
 /// Component to identify main menu's buttons.
 #[derive(Component)]
@@ -54,16 +54,14 @@ impl MenuButtonType {
 
     /// System to handle main menu button interactions
     fn action(
-        mut interaction_query: Query<(&Interaction, &MenuButton), Changed<Interaction>>,
+        interaction_query: Query<&MenuButton, Added<Pressed>>,
         mut menu_state: ResMut<NextState<MenuState>>,
     ) {
-        for (interaction, menu_button) in &mut interaction_query {
-            if matches!(*interaction, Interaction::Pressed) {
-                let button_type = menu_button.0;
-                match button_type {
-                    MenuButtonType::FontSelector => {
-                        menu_state.set(MenuState::SettingsThemeFonts);
-                    }
+        for menu_button in &interaction_query {
+            let button_type = menu_button.0;
+            match button_type {
+                MenuButtonType::FontSelector => {
+                    menu_state.set(MenuState::SettingsThemeFonts);
                 }
             }
         }
@@ -116,7 +114,7 @@ fn setup(mut commands: Commands, font_handles: Res<FontHandles>, font_settings: 
                         },
                         TextColor(Color::WHITE),
                     ));
-                    MenuButtonType::FontSelector.spawn(options, &font_handle, &font_label);
+                    MenuButtonType::FontSelector.spawn(options, &font_handle, font_label);
                     SettingsButtonType::Back.spawn(options, &font_handle);
                 });
         });

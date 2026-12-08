@@ -48,10 +48,7 @@ impl Plugin for FontsPlugin {
     }
 }
 
-fn load_fonts(
-    mut commands: Commands,
-    asset_server: Res<AssetServer>,
-) {
+fn load_fonts(mut commands: Commands, asset_server: Res<AssetServer>) {
     let mut font_mapping = HashMap::new();
     for font_name in FONT_NAMES.iter() {
         let font_path = if font_name.starts_with("nerd-font") {
