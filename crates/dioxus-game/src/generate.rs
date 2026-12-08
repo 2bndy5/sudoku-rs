@@ -28,17 +28,18 @@ impl Default for NewGameOptions {
 pub fn generate_game(opts: NewGameOptions) -> Game {
     let size = BoardSize::from(opts.size);
     let max_cells = size.max_cells();
-    let kind = if opts.irregular && max_cells <= 9 {
-        loop {
-            if let Ok(map) = IrregularMap::generate(&size) {
-                break RegionKind::Irregular { map };
-            }
-        }
-    } else {
-        RegionKind::Regular
-    };
+    let irregular = opts.irregular && max_cells <= 9;
     let solution = loop {
-        let mut board = Board::new(&size, kind.clone());
+        // A jigsaw map may have no solution, so pick a fresh map on each attempt.
+        let kind = if irregular {
+            match IrregularMap::generate(&size) {
+                Ok(map) => RegionKind::Irregular { map },
+                Err(_) => continue,
+            }
+        } else {
+            RegionKind::Regular
+        };
+        let mut board = Board::new(&size, kind);
         if board.generate() {
             break board;
         }
@@ -97,6 +98,27 @@ mod tests {
             RegionKind::Irregular { .. }
         ));
         assert_eq!(generate_game(opts(12)).kind, RegionKind::Regular);
+    }
+
+    /// Some jigsaw maps have no solution; generation must try a new map
+    /// instead of retrying the same one forever.
+    #[test]
+    fn irregular_generation_terminates() {
+        let (tx, rx) = std::sync::mpsc::channel();
+        std::thread::spawn(move || {
+            for _ in 0..20 {
+                for size in [4u8, 6, 9] {
+                    generate_game(NewGameOptions {
+                        size,
+                        irregular: true,
+                        difficulty: Difficulty::Easy,
+                    });
+                }
+            }
+            tx.send(()).unwrap();
+        });
+        rx.recv_timeout(std::time::Duration::from_secs(30))
+            .expect("irregular generation did not finish in time");
     }
 
     #[test]
