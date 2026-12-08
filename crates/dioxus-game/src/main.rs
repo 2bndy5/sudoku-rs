@@ -7,7 +7,7 @@ mod platform;
 mod save;
 mod ui;
 
-use ui::AppState;
+use ui::{AppState, Screen};
 
 const MAIN_CSS: Asset = asset!("/assets/main.css");
 
@@ -17,14 +17,19 @@ fn main() {
 
 #[component]
 fn App() -> Element {
-    use_context_provider(|| {
+    let app = use_context_provider(|| {
         let mut state = AppState::default();
-        let game = save::load().unwrap_or_else(|| generate::generate_game(Default::default()));
-        state.activate(game);
+        state.game = save::load();
         Signal::new(state)
     });
+    let screen = app.read().screen;
     rsx! {
         document::Stylesheet { href: MAIN_CSS }
-        ui::play::Play {}
+        match screen {
+            Screen::Home => rsx! { ui::menus::Home {} },
+            Screen::NewGame => rsx! { ui::menus::NewGameMenu {} },
+            Screen::Generating(opts) => rsx! { ui::menus::Generating { opts } },
+            Screen::Playing | Screen::Solved => rsx! { ui::play::Play {} },
+        }
     }
 }

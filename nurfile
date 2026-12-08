@@ -46,7 +46,7 @@ def --wrapped "nur web" [
 def --wrapped "nur web-build" [
     ...args: string # Arguments that get passed to `dx bundle`.
 ] {
-    run-cmd dx bundle -p sudoku-dioxus --platform web --release ...$args
+    run-cmd dx bundle -p sudoku-dioxus --platform web --release --profile web-release ...$args
 }
 
 # Run the test suite and collect coverage data.

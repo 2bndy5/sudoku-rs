@@ -2,6 +2,7 @@
 
 pub mod board;
 pub mod controls;
+pub mod menus;
 pub mod play;
 
 use crate::game::{Game, Input, TapOutcome};
@@ -57,6 +58,35 @@ impl AppState {
         self.game = Some(game);
         self.shake = None;
         self.screen = Screen::Playing;
+    }
+
+    /// Continue the saved game, if any.
+    pub fn resume(&mut self) -> bool {
+        match self.game.take() {
+            Some(game) if !game.is_solved() => {
+                self.activate(game);
+                true
+            }
+            other => {
+                self.game = other;
+                false
+            }
+        }
+    }
+
+    /// Enter the "Generating" screen. Returns `false` (and changes nothing)
+    /// if a generation is already in progress.
+    pub fn start_generation(&mut self, opts: NewGameOptions) -> bool {
+        if matches!(self.screen, Screen::Generating(_)) {
+            return false;
+        }
+        self.screen = Screen::Generating(opts);
+        true
+    }
+
+    /// Show a freshly generated game.
+    pub fn finish_generation(&mut self, game: Game) {
+        self.activate(game);
     }
 
     pub fn select(&mut self, input: Input) {
@@ -216,5 +246,34 @@ mod tests {
         st.select(Input::Number(v));
         st.tap(c);
         assert_eq!(st.undo(), Some(Persist::Save));
+    }
+
+    #[test]
+    fn start_generation_is_idempotent() {
+        let mut st = AppState::default();
+        let opts = NewGameOptions {
+            size: 16,
+            ..Default::default()
+        };
+        assert!(st.start_generation(opts));
+        assert_eq!(st.screen, Screen::Generating(opts));
+        assert!(!st.start_generation(NewGameOptions::default()));
+        assert_eq!(st.screen, Screen::Generating(opts));
+        let game = generate_game(opts);
+        st.finish_generation(game);
+        assert_eq!(st.screen, Screen::Playing);
+    }
+
+    #[test]
+    fn resume_requires_a_saved_game() {
+        let mut st = AppState::default();
+        assert!(!st.resume());
+        assert_eq!(st.screen, Screen::Home);
+        st.game = Some(generate_game(NewGameOptions {
+            size: 4,
+            ..Default::default()
+        }));
+        assert!(st.resume());
+        assert_eq!(st.screen, Screen::Playing);
     }
 }
