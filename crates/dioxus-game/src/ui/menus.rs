@@ -1,19 +1,15 @@
 //! Home, New game and Generating screens.
 
 use super::{Screen, persist, use_app};
-use crate::generate::{NewGameOptions, try_generate_game};
+use crate::generate::{
+    DIFFICULTIES, NewGameOptions, clamp_difficulty, is_supported, try_generate_game,
+};
 use crate::platform::next_frame;
 use crate::ui::Persist;
 use dioxus::prelude::*;
 use sudoku_gen::Difficulty;
 
 const SIZES: [u8; 5] = [4, 6, 9, 12, 16];
-const DIFFICULTIES: [Difficulty; 4] = [
-    Difficulty::Easy,
-    Difficulty::Medium,
-    Difficulty::Hard,
-    Difficulty::Expert,
-];
 
 /// Smallest comfortable cell size (CSS px) for reading and tapping.
 const MIN_CELL_PX: f64 = 28.0;
@@ -61,9 +57,17 @@ pub fn NewGameMenu() -> Element {
     let fits = move |size| size_fits(size, viewport);
     let chosen_fits = fits(current.size);
     let some_too_big = SIZES.iter().any(|&s| !fits(s));
+    let level_ok = |difficulty: Difficulty| {
+        is_supported(NewGameOptions {
+            difficulty,
+            ..current
+        })
+    };
+    let some_level_off = DIFFICULTIES.iter().any(|&d| !level_ok(d));
+    let can_start = chosen_fits && is_supported(current);
 
     let start = move |_| {
-        if chosen_fits {
+        if can_start {
             app.write().start_generation(opts());
         }
     };
@@ -86,6 +90,7 @@ pub fn NewGameMenu() -> Element {
                                 if size > 9 {
                                     o.irregular = false;
                                 }
+                                *o = clamp_difficulty(*o);
                             },
                             "{size}×{size}"
                         }
@@ -100,7 +105,11 @@ pub fn NewGameMenu() -> Element {
                     r#type: "checkbox",
                     checked: current.irregular,
                     disabled: !jigsaw_allowed,
-                    onchange: move |e| opts.write().irregular = e.checked(),
+                    onchange: move |e| {
+                        let mut o = opts.write();
+                        o.irregular = e.checked();
+                        *o = clamp_difficulty(*o);
+                    },
                 }
                 "Jigsaw regions"
                 if !jigsaw_allowed {
@@ -115,15 +124,25 @@ pub fn NewGameMenu() -> Element {
                             key: "{d.as_str()}",
                             class: if current.difficulty == d { "opt active" } else { "opt" },
                             "aria-pressed": "{current.difficulty == d}",
+                            disabled: !level_ok(d),
                             onclick: move |_| opts.write().difficulty = d,
                             "{d.as_str()}"
                         }
                     }
                 }
             }
+            if some_level_off {
+                p { class: "hint",
+                    if current.size < 9 {
+                        "Smaller boards offer fewer levels."
+                    } else {
+                        "Expert takes too long on boards this large."
+                    }
+                }
+            }
             div { class: "row",
                 button { class: "menu-btn", onclick: move |_| app.write().screen = Screen::Home, "Back" }
-                button { class: "menu-btn primary", disabled: !chosen_fits, onclick: start, "Start" }
+                button { class: "menu-btn primary", disabled: !can_start, onclick: start, "Start" }
             }
         }
     }
