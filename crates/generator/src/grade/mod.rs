@@ -5,7 +5,9 @@
 //! the hardest tier a puzzle needs, whether it needs a given tier at all, and
 //! how many easy moves were open at each step.
 
+mod intersections;
 mod singles;
+mod subsets;
 
 use crate::{Board, BoardSize, Cell, Coord, Difficulty};
 
@@ -50,6 +52,9 @@ impl Technique {
     pub fn tier(self) -> Difficulty {
         match self {
             Technique::BoxHiddenSingle | Technique::LineHiddenSingle => Difficulty::Easy,
+            Technique::NakedSingle | Technique::NakedPair | Technique::Pointing => {
+                Difficulty::Medium
+            }
             _ => Difficulty::Expert,
         }
     }
@@ -62,6 +67,9 @@ impl Technique {
         match self {
             Technique::BoxHiddenSingle => singles::hidden_singles(board, &units(board)[2 * n..]),
             Technique::LineHiddenSingle => singles::hidden_singles(board, &units(board)[..2 * n]),
+            Technique::NakedSingle => singles::naked_singles(board),
+            Technique::NakedPair => subsets::naked_pairs(board, &units(board)),
+            Technique::Pointing => intersections::pointing(board, &units(board)[2 * n..]),
             _ => vec![],
         }
     }
@@ -275,6 +283,59 @@ mod tests {
         let p = Board::from_str(EASY).unwrap();
         assert!(grade_within(&p, Difficulty::Easy, 82).is_none());
         assert!(grade_within(&p, Difficulty::Easy, 1).is_some());
+    }
+
+    fn notes(values: &[u8]) -> Cell {
+        Cell::Notes(values.iter().copied().collect())
+    }
+
+    fn eliminates(found: &[Deduction], row: usize, col: usize, value: u8) -> bool {
+        found.iter().any(|d| matches!(d, Deduction::Eliminate(pairs) if pairs.contains(&(Coord { row, col }, value))))
+    }
+
+    #[test]
+    fn naked_single_found() {
+        let mut b = Board::new(&BoardSize::X9, crate::RegionKind::Regular);
+        b.grid[4][4] = notes(&[6]);
+        assert!(Technique::NakedSingle.find(&b).contains(&place(4, 4, 6)));
+    }
+
+    #[test]
+    fn naked_pair_eliminates() {
+        let mut b = Board::new(&BoardSize::X9, crate::RegionKind::Regular);
+        b.grid[2][0] = notes(&[1, 5]);
+        b.grid[2][1] = notes(&[1, 5]);
+        assert!(eliminates(&Technique::NakedPair.find(&b), 2, 5, 1));
+    }
+
+    #[test]
+    fn pointing_eliminates() {
+        let mut b = Board::new(&BoardSize::X9, crate::RegionKind::Regular);
+        for row in 1..3 {
+            for col in 0..3 {
+                b.clear_note(Coord { row, col }, 3);
+            }
+        }
+        assert!(eliminates(&Technique::Pointing.find(&b), 0, 5, 3));
+    }
+
+    #[test]
+    fn pointing_on_irregular_map() {
+        let map = crate::IrregularMap::new(vec![
+            vec![0, 0, 0, 1],
+            vec![0, 2, 1, 1],
+            vec![2, 2, 3, 1],
+            vec![2, 3, 3, 3],
+        ])
+        .unwrap();
+        let mut b = Board::new(&BoardSize::X4, crate::RegionKind::Irregular { map });
+        b.clear_note(Coord { row: 1, col: 0 }, 2);
+        assert!(eliminates(&Technique::Pointing.find(&b), 0, 3, 2));
+    }
+
+    #[test]
+    fn naked_single_is_medium() {
+        assert_eq!(Technique::NakedSingle.tier(), Difficulty::Medium);
     }
 
     #[test]

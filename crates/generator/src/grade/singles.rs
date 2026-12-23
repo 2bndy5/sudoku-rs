@@ -37,3 +37,21 @@ pub(super) fn hidden_singles(board: &Board, units: &[Vec<Coord>]) -> Vec<Deducti
     }
     found
 }
+
+/// Each cell with exactly one candidate left.
+pub(super) fn naked_singles(board: &Board) -> Vec<Deduction> {
+    let mut found = Vec::new();
+    for (row, cells) in board.grid.iter().enumerate() {
+        for (col, cell) in cells.iter().enumerate() {
+            if let Cell::Notes(notes) = cell
+                && notes.len() == 1
+            {
+                found.push(Deduction::Place {
+                    coord: Coord { row, col },
+                    value: notes.iter().next().unwrap(),
+                });
+            }
+        }
+    }
+    found
+}
