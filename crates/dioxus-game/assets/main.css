@@ -143,6 +143,7 @@ button {
 
 .numbers button,
 .actions button {
+  position: relative;
   width: var(--btn);
   height: var(--btn);
   padding: 0;
@@ -170,6 +171,21 @@ button {
   box-shadow: 0 0 0 2px var(--accent) inset;
 }
 
+/* Places left for a number, in the button's top-right corner. */
+.num .left {
+  position: absolute;
+  top: 2px;
+  right: 3px;
+  font-size: calc(var(--btn) * 0.2);
+  font-weight: 600;
+  color: var(--muted);
+}
+
+.num.active .left {
+  color: var(--fg);
+}
+
+.numbers button:disabled,
 .actions button:disabled {
   opacity: 0.35;
   cursor: default;
