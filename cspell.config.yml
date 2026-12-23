@@ -39,6 +39,7 @@ words:
   - pcols
   - precaches
   - println
+  - rfind
   - rngs
   - roboto
   - ruhl
