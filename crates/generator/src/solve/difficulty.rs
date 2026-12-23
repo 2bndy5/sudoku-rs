@@ -4,7 +4,7 @@ use std::str::FromStr;
 use clap::ValueEnum;
 use rand::seq::SliceRandom;
 
-use crate::{Board, Coord};
+use crate::{Board, BoardSize, Coord, RegionKind};
 
 /// The difficulty levels for a sudoku puzzle.
 ///
@@ -21,6 +21,25 @@ pub enum Difficulty {
 }
 
 impl Difficulty {
+    /// Whether puzzles of this level can be made reliably and quickly for a
+    /// board of this size, with regular boxes or jigsaw regions.
+    ///
+    /// Measured with the `difficulty_report` example (native release build,
+    /// 40 trials each, up to 3 fresh solutions per trial): a combination is
+    /// supported when at least 95% of trials succeed and the 95th percentile
+    /// time is under 1 s. Small boards leave too little room for the harder
+    /// techniques; Expert on 12x12 and 16x16 takes several seconds. Jigsaw
+    /// regions are only offered up to 9x9.
+    pub fn supported(self, size: &BoardSize, irregular: bool) -> bool {
+        use Difficulty::*;
+        match (size, irregular) {
+            (BoardSize::X4, _) | (BoardSize::X6, false) => self == Easy,
+            (BoardSize::X6, true) | (BoardSize::X9, _) => true,
+            (BoardSize::X12 | BoardSize::X16, false) => self != Expert,
+            (BoardSize::X12 | BoardSize::X16, true) => false,
+        }
+    }
+
     /// How many times [`Difficulty::try_make_puzzle()`] digs one solution
     /// (each time in a new random order) before giving up.
     pub const DIG_ATTEMPTS: usize = 4;
@@ -37,7 +56,18 @@ impl Difficulty {
     ///
     /// Prefer [`Difficulty::try_make_puzzle()`] where giving up and trying a
     /// fresh solution is possible: some solutions take many attempts.
+    ///
+    /// # Panics
+    ///
+    /// If this level is not [supported](Difficulty::supported) for the
+    /// solution's board.
     pub fn make_puzzle(&self, solution: &Board) -> Board {
+        let irregular = matches!(solution.kind, RegionKind::Irregular { .. });
+        if !self.supported(&solution.size, irregular) {
+            let n = solution.size.max_cells();
+            let jigsaw = if irregular { " jigsaw" } else { "" };
+            panic!("{} is not supported for {n}x{n}{jigsaw}", self.as_str());
+        }
         loop {
             if let Some(puzzle) = self.try_make_puzzle(solution) {
                 return puzzle;
@@ -53,7 +83,13 @@ impl Difficulty {
     /// [`flow_threshold()`](fn@crate::flow_threshold)). The result must also
     /// need this level's own techniques. Returns `None` if
     /// [`Difficulty::DIG_ATTEMPTS`] attempts miss.
+    /// Also returns `None` at once if this level is not
+    /// [supported](Difficulty::supported) for the solution's board.
     pub fn try_make_puzzle(&self, solution: &Board) -> Option<Board> {
+        let irregular = matches!(solution.kind, RegionKind::Irregular { .. });
+        if !self.supported(&solution.size, irregular) {
+            return None;
+        }
         let mut rng = rand::rng();
         for _ in 0..Self::DIG_ATTEMPTS {
             let mut puzzle = self.dig(solution.clone());
@@ -158,7 +194,6 @@ impl FromStr for Difficulty {
 #[cfg(test)]
 mod test {
     use super::*;
-    use crate::{BoardSize, RegionKind};
 
     /// Count solutions (up to `limit`) with plain backtracking on values only.
     fn count_solutions(board: &Board, limit: usize) -> usize {
@@ -276,5 +311,47 @@ mod test {
     #[test]
     fn medium_jigsaw_puzzle() {
         assert_puzzle(Difficulty::Medium, jigsaw);
+    }
+
+    #[test]
+    fn supported_table_matches_measurement() {
+        use Difficulty::*;
+        let all = [Easy, Medium, Hard, Expert];
+        let table: [(BoardSize, bool, &[Difficulty]); 10] = [
+            (BoardSize::X4, false, &[Easy]),
+            (BoardSize::X4, true, &[Easy]),
+            (BoardSize::X6, false, &[Easy]),
+            (BoardSize::X6, true, &all),
+            (BoardSize::X9, false, &all),
+            (BoardSize::X9, true, &all),
+            (BoardSize::X12, false, &[Easy, Medium, Hard]),
+            (BoardSize::X12, true, &[]),
+            (BoardSize::X16, false, &[Easy, Medium, Hard]),
+            (BoardSize::X16, true, &[]),
+        ];
+        for (size, irregular, levels) in table {
+            for level in all {
+                assert_eq!(
+                    level.supported(&size, irregular),
+                    levels.contains(&level),
+                    "{level:?} on {size:?} (jigsaw: {irregular})"
+                );
+            }
+        }
+    }
+
+    #[test]
+    fn unsupported_is_refused() {
+        let mut solution = Board::new(&BoardSize::X4, RegionKind::Regular);
+        assert!(solution.generate());
+        assert!(Difficulty::Expert.try_make_puzzle(&solution).is_none());
+    }
+
+    #[test]
+    #[should_panic(expected = "Expert is not supported for 4x4")]
+    fn make_puzzle_panics_on_unsupported() {
+        let mut solution = Board::new(&BoardSize::X4, RegionKind::Regular);
+        assert!(solution.generate());
+        Difficulty::Expert.make_puzzle(&solution);
     }
 }
