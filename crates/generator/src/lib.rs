@@ -18,5 +18,7 @@ mod generate;
 pub use generate::GENERATE_GUESS_BUDGET;
 mod solve;
 pub use solve::{Difficulty, Strategy};
+mod grade;
+pub use grade::{Deduction, Step, Technique, Trace, flow_threshold, grade, grade_within};
 mod validate;
 pub use validate::ValidationResults;
