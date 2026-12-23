@@ -11,6 +11,29 @@ use sudoku_gen::Difficulty;
 
 const SIZES: [u8; 5] = [4, 6, 9, 12, 16];
 
+/// Why the `off` levels are disabled for a board of `size`, or `None` when
+/// every level is available.
+pub fn levels_hint(size: u8, off: &[Difficulty]) -> Option<String> {
+    let names: Vec<&str> = off.iter().map(|d| d.as_str()).collect();
+    let list = match names.as_slice() {
+        [] => return None,
+        [one] => one.to_string(),
+        [rest @ .., last] => format!("{} and {last}", rest.join(", ")),
+    };
+    let plural = names.len() > 1;
+    Some(if size < 9 {
+        format!(
+            "{list} {} a bigger board.",
+            if plural { "need" } else { "needs" }
+        )
+    } else {
+        format!(
+            "{list} {} too long on a board this large.",
+            if plural { "take" } else { "takes" }
+        )
+    })
+}
+
 /// Smallest comfortable cell size (CSS px) for reading and tapping.
 const MIN_CELL_PX: f64 = 28.0;
 /// Height of the in-game app bar plus page padding (CSS px), kept in sync with main.css.
@@ -63,7 +86,8 @@ pub fn NewGameMenu() -> Element {
             ..current
         })
     };
-    let some_level_off = DIFFICULTIES.iter().any(|&d| !level_ok(d));
+    let off: Vec<Difficulty> = DIFFICULTIES.into_iter().filter(|&d| !level_ok(d)).collect();
+    let hint = levels_hint(current.size, &off);
     let can_start = chosen_fits && is_supported(current);
 
     let start = move |_| {
@@ -131,14 +155,8 @@ pub fn NewGameMenu() -> Element {
                     }
                 }
             }
-            if some_level_off {
-                p { class: "hint",
-                    if current.size < 9 {
-                        "Smaller boards offer fewer levels."
-                    } else {
-                        "Expert takes too long on boards this large."
-                    }
-                }
+            if let Some(hint) = hint {
+                p { class: "hint", "{hint}" }
             }
             div { class: "row",
                 button { class: "menu-btn", onclick: move |_| app.write().screen = Screen::Home, "Back" }
@@ -199,5 +217,23 @@ mod tests {
         for size in SIZES {
             assert!(size_fits(size, (0.0, 0.0)));
         }
+    }
+
+    #[test]
+    fn levels_hint_names_the_disabled_levels() {
+        use Difficulty::*;
+        assert_eq!(levels_hint(9, &[]), None);
+        assert_eq!(
+            levels_hint(4, &[Medium, Hard, Expert]).as_deref(),
+            Some("Medium, Hard and Expert need a bigger board.")
+        );
+        assert_eq!(
+            levels_hint(16, &[Expert]).as_deref(),
+            Some("Expert takes too long on a board this large.")
+        );
+        assert_eq!(
+            levels_hint(16, &[Hard, Expert]).as_deref(),
+            Some("Hard and Expert take too long on a board this large.")
+        );
     }
 }
