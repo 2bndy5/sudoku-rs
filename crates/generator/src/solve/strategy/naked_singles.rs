@@ -21,7 +21,7 @@ impl NakedSingles {
 }
 
 impl Strategy for NakedSingles {
-    const DIFFICULTY_LEVEL: Difficulty = Difficulty::Easy;
+    const DIFFICULTY_LEVEL: Difficulty = Difficulty::Medium;
 
     fn apply(board: &mut Board) -> bool {
         let mut changed = false;

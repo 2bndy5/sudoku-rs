@@ -81,6 +81,8 @@ export def "nur test badge" [] {
         let branch = ^git branch --show-current | str trim
         let changes = ^git status -s "crates/*README.md" | str trim
         if ($branch | is-not-empty) and $branch != "main" and ($changes | is-not-empty) {
+            run-cmd git config user.name "github-actions[bot]"
+            run-cmd git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
             run-cmd git add "crates/*README.md"
             run-cmd git commit -m "docs: update coverage badges"
             run-cmd git push
@@ -169,7 +171,6 @@ export def "nur test html" [
 # Useful for codecov uploads or VSCode extensions like "Coverage Gutters".
 export def "nur test lcov" [] {
     run-cmd mise exec --env test -- cargo llvm-cov report --lcov --output-path lcov.info
-    nur test badge
 }
 
 
