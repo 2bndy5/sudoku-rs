@@ -33,7 +33,7 @@ puzzles per level:
   board, and about 4 steps on average with only 1 or 2 moves.
 - Easy counts naked singles ("this cell can only be a 7") as easy. Seeing one
   means ruling out every other number for that cell, which in practice needs
-  notes. The playtester needed notes and the occasional guess on Easy, and took
+  notes. While testing it, the partner needed notes and the occasional guess on Easy, and took
   12–20 minutes per puzzle.
 - The levels barely differ. There is no floor, so most "Hard" and "Expert"
   puzzles need nothing beyond Easy or Medium.
@@ -149,7 +149,7 @@ Digging stops when a full pass removes nothing. Then:
   if it still misses, report failure so the caller generates a new solution.
   This mirrors `Board::generate` and the app's existing retry loop.
 
-The 21% clue floor stays as a safety net. The `println!` in `make_puzzle` goes.
+The 21% clue floor stays as a safety net. The debug print in `make_puzzle` goes.
 
 ### 4. API
 
