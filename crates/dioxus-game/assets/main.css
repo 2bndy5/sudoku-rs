@@ -294,17 +294,23 @@ button {
   transition: background-color 0.12s;
 }
 
-/* Highlight: values and notes matching the selected number sit on a badge
-   in the selected button's accent color, so the link between the two is
-   obvious and it reads the same on every region tint. */
-.cell .value.match {
-  background: var(--accent);
-  color: #fff;
+/* Highlight: values and notes matching the selected number sit on a
+   bright badge in their region's hue, with dark text. */
+.cell {
+  --badge: hsl(var(--hue) 65% 62%);
 }
 
-.cell.wrong .value.match {
-  background: var(--error);
+.cell .value.match {
+  background: var(--badge);
   color: #111;
+}
+
+/* A wrong match gets a dark badge with a red ring instead, so it can't be
+   mistaken for a correct one, even in a red region. */
+.cell.wrong .value.match {
+  background: rgb(0 0 0 / 0.6);
+  color: var(--error);
+  box-shadow: 0 0 0 2px var(--error) inset;
 }
 
 .notes span {
@@ -316,8 +322,8 @@ button {
 }
 
 .notes span.match {
-  background: var(--accent);
-  color: #fff;
+  background: var(--badge);
+  color: #111;
   font-weight: 600;
 }
 
