@@ -127,10 +127,11 @@ impl Trace {
 /// The fewest Easy moves the flow rule asks for at each step of an Easy puzzle.
 pub fn flow_threshold(size: &BoardSize) -> usize {
     match size {
-        BoardSize::X4 | BoardSize::X6 => 2,
-        BoardSize::X9 => 3,
-        BoardSize::X12 => 4,
-        BoardSize::X16 => 5,
+        BoardSize::X4 => 2,
+        BoardSize::X6 => 3,
+        BoardSize::X9 => 5,
+        BoardSize::X12 => 6,
+        BoardSize::X16 => 8,
     }
 }
 
@@ -424,6 +425,6 @@ mod tests {
         .iter()
         .map(flow_threshold)
         .collect();
-        assert_eq!(got, [2, 2, 3, 4, 5]);
+        assert_eq!(got, [2, 3, 5, 6, 8]);
     }
 }

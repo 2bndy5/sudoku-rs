@@ -21,44 +21,71 @@ pub enum Difficulty {
 }
 
 impl Difficulty {
-    /// Generate a puzzle from a solved board.
+    /// How many times [`Difficulty::try_make_puzzle()`] digs one solution
+    /// (each time in a new random order) before giving up.
+    pub const DIG_ATTEMPTS: usize = 4;
+
+    /// Make a puzzle of this difficulty from a solved board, digging the same
+    /// solution until it succeeds.
     ///
-    /// The puzzle returned will be a clone of the given solution board,
-    /// with cells cleared according to the difficulty level.
+    /// Prefer [`Difficulty::try_make_puzzle()`] where giving up and trying a
+    /// fresh solution is possible: some solutions take many attempts.
     pub fn make_puzzle(&self, solution: &Board) -> Board {
-        let mut puzzle = solution.clone();
+        loop {
+            if let Some(puzzle) = self.try_make_puzzle(solution) {
+                return puzzle;
+            }
+        }
+    }
+
+    /// Make a puzzle of this difficulty from a solved board.
+    ///
+    /// Cells are cleared in random order; a removal is kept only while the
+    /// puzzle stays solvable without guessing using techniques up to this
+    /// level (and, for Easy, keeps enough moves open at every step; see
+    /// [`flow_threshold()`](fn@crate::flow_threshold)). The result must also
+    /// need this level's own techniques. Returns `None` if
+    /// [`Difficulty::DIG_ATTEMPTS`] attempts miss.
+    pub fn try_make_puzzle(&self, solution: &Board) -> Option<Board> {
+        (0..Self::DIG_ATTEMPTS).find_map(|_| {
+            let puzzle = self.dig(solution);
+            crate::grade(&puzzle).needs(*self).then_some(puzzle)
+        })
+    }
+
+    /// One pass of digging `solution` down within this level's rules.
+    fn dig(&self, solution: &Board) -> Board {
         let max_cells = solution.size.max_cells() as usize;
         let total_cells = max_cells.pow(2);
         let min_clues = (total_cells as f32 * 0.21) as usize;
-        let mut all_cells = Vec::from_iter(0..total_cells);
+        let min_easy_moves = match self {
+            Difficulty::Easy => crate::flow_threshold(&solution.size),
+            _ => 0,
+        };
+        let mut puzzle = solution.clone();
+        let mut clues = Vec::from_iter(0..total_cells);
         let mut rng = rand::rng();
         let mut changed = true;
-        let mut count = 0;
         while changed {
-            count += 1;
             changed = false;
-            all_cells.shuffle(&mut rng);
-            for cell_index in all_cells.clone() {
+            clues.shuffle(&mut rng);
+            for cell_index in clues.clone() {
+                if clues.len() <= min_clues {
+                    break;
+                }
                 let coord = Coord {
                     row: cell_index / max_cells,
                     col: cell_index % max_cells,
                 };
-                let mut temp_board = puzzle.clone();
-                temp_board.clear_cell(coord);
-                if crate::grade_within(&temp_board, *self, 0).is_some()
-                    && all_cells.len() > min_clues
-                {
-                    all_cells.retain(|v| *v != cell_index);
+                let mut candidate = puzzle.clone();
+                candidate.clear_cell(coord);
+                if crate::grade_within(&candidate, *self, min_easy_moves).is_some() {
+                    clues.retain(|v| *v != cell_index);
+                    puzzle = candidate;
                     changed = true;
-                    puzzle.clear_cell(coord);
                 }
             }
         }
-        println!(
-            "iterated {count} times to remove {} of {total_cells} cells ({} clues)",
-            total_cells - all_cells.len(),
-            all_cells.len()
-        );
         puzzle
     }
 
@@ -90,7 +117,6 @@ impl FromStr for Difficulty {
 mod test {
     use super::*;
     use crate::{BoardSize, RegionKind};
-    use std::str::FromStr;
 
     /// Count solutions (up to `limit`) with plain backtracking on values only.
     fn count_solutions(board: &Board, limit: usize) -> usize {
@@ -135,12 +161,27 @@ mod test {
         rec(board, &mut grid, n, limit)
     }
 
-    fn assert_puzzle(difficulty: Difficulty) {
-        let mut solution = Board::new(&BoardSize::X9, RegionKind::Regular);
-        assert!(solution.generate());
+    fn solution(kind: impl Fn() -> RegionKind) -> Board {
+        loop {
+            let mut solution = Board::new(&BoardSize::X9, kind());
+            if solution.generate() {
+                return solution;
+            }
+        }
+    }
+
+    fn jigsaw() -> RegionKind {
+        RegionKind::Irregular {
+            map: crate::IrregularMap::generate(&BoardSize::X9).unwrap(),
+        }
+    }
+
+    fn assert_puzzle(difficulty: Difficulty, kind: impl Fn() -> RegionKind) {
+        let solution = solution(kind);
         let puzzle = difficulty.make_puzzle(&solution);
-        // re-import so the notes are computed from scratch
-        let fresh = Board::from_str(&String::from(&puzzle)).unwrap();
+        // `grade` computes notes from the values alone; the text format would
+        // drop a jigsaw map, so the puzzle is used as is.
+        let fresh = puzzle;
         assert_eq!(
             count_solutions(&fresh, 2),
             1,
@@ -152,25 +193,46 @@ mod test {
             trace.hardest() <= Some(difficulty),
             "puzzle must not need techniques above {difficulty:?}"
         );
+        assert!(trace.needs(difficulty), "puzzle must need {difficulty:?}");
+        if difficulty == Difficulty::Easy {
+            for step in &trace.steps {
+                assert!(
+                    step.easy_moves >= step.empty_cells.min(crate::flow_threshold(&BoardSize::X9)),
+                    "Easy step with only {} moves ({} empty)",
+                    step.easy_moves,
+                    step.empty_cells
+                );
+            }
+        }
     }
 
     #[test]
     fn easy_puzzle() {
-        assert_puzzle(Difficulty::Easy);
+        assert_puzzle(Difficulty::Easy, || RegionKind::Regular);
     }
 
     #[test]
     fn medium_puzzle() {
-        assert_puzzle(Difficulty::Medium);
+        assert_puzzle(Difficulty::Medium, || RegionKind::Regular);
     }
 
     #[test]
     fn hard_puzzle() {
-        assert_puzzle(Difficulty::Hard);
+        assert_puzzle(Difficulty::Hard, || RegionKind::Regular);
     }
 
     #[test]
     fn expert_puzzle() {
-        assert_puzzle(Difficulty::Expert);
+        assert_puzzle(Difficulty::Expert, || RegionKind::Regular);
+    }
+
+    #[test]
+    fn easy_jigsaw_puzzle() {
+        assert_puzzle(Difficulty::Easy, jigsaw);
+    }
+
+    #[test]
+    fn medium_jigsaw_puzzle() {
+        assert_puzzle(Difficulty::Medium, jigsaw);
     }
 }
