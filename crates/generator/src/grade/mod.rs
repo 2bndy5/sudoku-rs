@@ -65,15 +65,20 @@ impl Technique {
     ///
     /// Each returned deduction changes the board.
     pub fn find(self, board: &Board) -> Vec<Deduction> {
+        self.find_in(board, &units(board))
+    }
+
+    /// [`Technique::find`] with the board's [`units`] already computed.
+    fn find_in(self, board: &Board, units: &[Vec<Coord>]) -> Vec<Deduction> {
         let n = board.size.max_cells() as usize;
         match self {
-            Technique::BoxHiddenSingle => singles::hidden_singles(board, &units(board)[2 * n..]),
-            Technique::LineHiddenSingle => singles::hidden_singles(board, &units(board)[..2 * n]),
+            Technique::BoxHiddenSingle => singles::hidden_singles(board, &units[2 * n..]),
+            Technique::LineHiddenSingle => singles::hidden_singles(board, &units[..2 * n]),
             Technique::NakedSingle => singles::naked_singles(board),
-            Technique::NakedPair => subsets::naked_pairs(board, &units(board)),
-            Technique::Pointing => intersections::pointing(board, &units(board)[2 * n..]),
-            Technique::Claiming => intersections::claiming(board, &units(board)[..2 * n]),
-            Technique::HiddenSet => subsets::hidden_sets(board, &units(board)),
+            Technique::NakedPair => subsets::naked_pairs(board, units),
+            Technique::Pointing => intersections::pointing(board, &units[2 * n..]),
+            Technique::Claiming => intersections::claiming(board, &units[..2 * n]),
+            Technique::HiddenSet => subsets::hidden_sets(board, units),
             Technique::XWing => wings::x_wing(board),
             Technique::YWing => wings::y_wing(board),
         }
@@ -178,6 +183,7 @@ fn with_value_notes(puzzle: &Board) -> Board {
 /// The traced solve. `Err` carries the trace so far when it gave up.
 fn walk(puzzle: &Board, ceiling: Difficulty, min_easy_moves: usize) -> Result<Trace, Trace> {
     let mut board = with_value_notes(puzzle);
+    let units = units(&board);
     let mut trace = Trace::default();
     loop {
         let empty_cells = board.grid.iter().flatten().filter(|c| c.is_notes()).count();
@@ -188,24 +194,30 @@ fn walk(puzzle: &Board, ceiling: Difficulty, min_easy_moves: usize) -> Result<Tr
         if board.has_unsolvable_cells() {
             return Err(trace);
         }
+        // The Easy techniques run once: their finds give both the move count
+        // and, when there is one, the next move.
         let mut easy: Vec<Coord> = Vec::new();
+        let mut first_easy = None;
         for t in [Technique::BoxHiddenSingle, Technique::LineHiddenSingle] {
-            for d in t.find(&board) {
+            for d in t.find_in(&board, &units) {
                 if let Deduction::Place { coord, .. } = d
                     && !easy.contains(&coord)
                 {
                     easy.push(coord);
+                }
+                if first_easy.is_none() {
+                    first_easy = Some((t, d));
                 }
             }
         }
         if easy.len() < min_easy_moves.min(empty_cells) {
             return Err(trace);
         }
-        let next = Technique::ALL.iter().find_map(|&t| {
-            if t.tier() > ceiling {
-                return None;
-            }
-            t.find(&board).into_iter().next().map(|d| (t, d))
+        let next = first_easy.or_else(|| {
+            Technique::ALL
+                .iter()
+                .filter(|t| t.tier() > Difficulty::Easy && t.tier() <= ceiling)
+                .find_map(|&t| t.find_in(&board, &units).into_iter().next().map(|d| (t, d)))
         });
         let Some((technique, deduction)) = next else {
             return Err(trace);

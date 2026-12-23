@@ -5,33 +5,32 @@ use crate::{Board, Cell, Coord};
 
 /// For each unit, each value that only one cell of the unit can still hold.
 pub(super) fn hidden_singles(board: &Board, units: &[Vec<Coord>]) -> Vec<Deduction> {
-    let n = board.size.max_cells();
     let mut found = Vec::new();
     for unit in units {
-        for value in 0..n {
-            let mut only = None;
-            let mut count = 0;
-            for &c in unit {
-                match &board.grid[c.row][c.col] {
-                    Cell::Value(v) if *v == value => {
-                        count = usize::MAX; // already placed in this unit
-                        break;
-                    }
-                    Cell::Notes(notes) if notes.contains(value) => {
-                        count += 1;
-                        only = Some(c);
-                    }
-                    _ => {}
+        // Bit masks over values: seen in one cell's notes, in two or more,
+        // and already placed in the unit.
+        let (mut once, mut twice, mut placed) = (0u16, 0u16, 0u16);
+        for &c in unit {
+            match &board.grid[c.row][c.col] {
+                Cell::Value(v) => placed |= 1 << v,
+                Cell::Notes(notes) => {
+                    let bits = notes.bits();
+                    twice |= once & bits;
+                    once |= bits;
                 }
             }
-            if count == 1 {
-                let d = Deduction::Place {
-                    coord: only.unwrap(),
-                    value,
-                };
-                if !found.contains(&d) {
-                    found.push(d);
-                }
+        }
+        let mut singles = once & !twice & !placed;
+        while singles != 0 {
+            let value = singles.trailing_zeros() as u8;
+            singles &= singles - 1;
+            let coord = *unit
+                .iter()
+                .find(|c| matches!(&board.grid[c.row][c.col], Cell::Notes(n) if n.contains(value)))
+                .expect("a single's cell holds the value as a note");
+            let d = Deduction::Place { coord, value };
+            if !found.contains(&d) {
+                found.push(d);
             }
         }
     }

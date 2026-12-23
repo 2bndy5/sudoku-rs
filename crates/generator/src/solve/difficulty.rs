@@ -25,6 +25,13 @@ impl Difficulty {
     /// (each time in a new random order) before giving up.
     pub const DIG_ATTEMPTS: usize = 4;
 
+    /// After a dig misses this level's floor, how many times to put
+    /// [`Difficulty::REFINE_CLUES`] clues back and dig again.
+    pub const REFINE_ROUNDS: usize = 8;
+
+    /// How many clues each refine round puts back.
+    pub const REFINE_CLUES: usize = 4;
+
     /// Make a puzzle of this difficulty from a solved board, digging the same
     /// solution until it succeeds.
     ///
@@ -47,23 +54,58 @@ impl Difficulty {
     /// need this level's own techniques. Returns `None` if
     /// [`Difficulty::DIG_ATTEMPTS`] attempts miss.
     pub fn try_make_puzzle(&self, solution: &Board) -> Option<Board> {
-        (0..Self::DIG_ATTEMPTS).find_map(|_| {
-            let puzzle = self.dig(solution);
-            crate::grade(&puzzle).needs(*self).then_some(puzzle)
-        })
+        let mut rng = rand::rng();
+        for _ in 0..Self::DIG_ATTEMPTS {
+            let mut puzzle = self.dig(solution.clone());
+            for _ in 0..Self::REFINE_ROUNDS {
+                if crate::grade(&puzzle).needs(*self) {
+                    return Some(puzzle);
+                }
+                // Search near the bottom of the dig, where harder techniques
+                // appear: put a few clues back and dig again in a new order.
+                let max_cells = solution.size.max_cells() as usize;
+                let mut empty: Vec<Coord> = (0..max_cells * max_cells)
+                    .map(|i| Coord {
+                        row: i / max_cells,
+                        col: i % max_cells,
+                    })
+                    .filter(|&c| puzzle.get_cell(c).is_some_and(|c| c.is_notes()))
+                    .collect();
+                empty.shuffle(&mut rng);
+                for &c in empty.iter().take(Self::REFINE_CLUES) {
+                    if let Some(v) = solution.get_cell(c).and_then(|c| c.get_value()) {
+                        puzzle.set_cell(c, v);
+                    }
+                }
+                puzzle = self.dig(puzzle);
+            }
+            if crate::grade(&puzzle).needs(*self) {
+                return Some(puzzle);
+            }
+        }
+        None
     }
 
-    /// One pass of digging `solution` down within this level's rules.
-    fn dig(&self, solution: &Board) -> Board {
-        let max_cells = solution.size.max_cells() as usize;
+    /// Clear cells of `puzzle` (in random order) while it stays within this
+    /// level's rules, until no more can be cleared.
+    fn dig(&self, puzzle: Board) -> Board {
+        let max_cells = puzzle.size.max_cells() as usize;
         let total_cells = max_cells.pow(2);
         let min_clues = (total_cells as f32 * 0.21) as usize;
         let min_easy_moves = match self {
-            Difficulty::Easy => crate::flow_threshold(&solution.size),
+            Difficulty::Easy => crate::flow_threshold(&puzzle.size),
             _ => 0,
         };
-        let mut puzzle = solution.clone();
-        let mut clues = Vec::from_iter(0..total_cells);
+        let mut puzzle = puzzle;
+        let mut clues: Vec<usize> = (0..total_cells)
+            .filter(|&i| {
+                let c = Coord {
+                    row: i / max_cells,
+                    col: i % max_cells,
+                };
+                puzzle.get_cell(c).is_some_and(|c| c.is_value())
+            })
+            .collect();
         let mut rng = rand::rng();
         let mut changed = true;
         while changed {
