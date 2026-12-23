@@ -79,6 +79,50 @@ struct Cli {
     difficulty: Option<Difficulty>,
 }
 
+const LEVELS: [Difficulty; 4] = [
+    Difficulty::Easy,
+    Difficulty::Medium,
+    Difficulty::Hard,
+    Difficulty::Expert,
+];
+
+/// The error shown when `requested` is not supported for the board.
+fn unsupported_levels_message(size: &BoardSize, irregular: bool, requested: Difficulty) -> String {
+    let n = size.max_cells();
+    let jigsaw = if irregular { " jigsaw" } else { "" };
+    let available: Vec<&str> = LEVELS
+        .iter()
+        .filter(|level| level.supported(size, irregular))
+        .map(|level| level.as_str())
+        .collect();
+    if available.is_empty() {
+        format!(
+            "{} isn't available for {n}x{n}{jigsaw}; no level is",
+            requested.as_str()
+        )
+    } else {
+        format!(
+            "{} isn't available for {n}x{n}{jigsaw}; choose one of: {}",
+            requested.as_str(),
+            available.join(", ")
+        )
+    }
+}
+
+/// Refuse a requested difficulty that the board doesn't support.
+fn check_difficulty(
+    requested: Option<Difficulty>,
+    size: &BoardSize,
+    irregular: bool,
+) -> Result<()> {
+    match requested {
+        Some(level) if !level.supported(size, irregular) => {
+            Err(anyhow!(unsupported_levels_message(size, irregular, level)))
+        }
+        _ => Ok(()),
+    }
+}
+
 fn main() -> Result<()> {
     let cli = Cli::parse();
     let mut board = if let Some(s) = cli.from_str {
@@ -98,6 +142,11 @@ fn main() -> Result<()> {
         if !cli.export {
             println!("The imported board is seems valid.");
         }
+        check_difficulty(
+            cli.difficulty,
+            &board.size,
+            matches!(board.kind, RegionKind::Irregular { .. }),
+        )?;
         board
     } else if let Some(path) = cli.from_path {
         let content =
@@ -118,10 +167,16 @@ fn main() -> Result<()> {
         if !cli.export {
             println!("The imported board is seems valid.");
         }
+        check_difficulty(
+            cli.difficulty,
+            &board.size,
+            matches!(board.kind, RegionKind::Irregular { .. }),
+        )?;
         board
     } else {
         let size = BoardSize::from(cli.size);
         let max_cells = size.max_cells();
+        check_difficulty(cli.difficulty, &size, cli.irregular)?;
         if !cli.export {
             println!(
                 "Generating a {} Sudoku board of size {max_cells}x{max_cells}...",
@@ -180,6 +235,14 @@ fn main() -> Result<()> {
                     println!("{}", String::from(&puzzle));
                 } else {
                     print!("Puzzle ({difficulty:?}):\n{puzzle}");
+                    let trace = sudoku_gen::grade(&puzzle);
+                    println!(
+                        "Graded {} in {} steps.",
+                        trace
+                            .hardest()
+                            .map_or("trivial".to_string(), |d| format!("{d:?}")),
+                        trace.steps.len()
+                    );
                 }
             }
         } else {
@@ -189,5 +252,24 @@ fn main() -> Result<()> {
         Ok(())
     } else {
         Err(anyhow!("Failed to solve the board."))
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn unsupported_levels_message_lists_supported() {
+        let msg = unsupported_levels_message(&BoardSize::X4, false, Difficulty::Expert);
+        assert!(msg.contains("Expert"), "{msg}");
+        assert!(msg.contains("4x4"), "{msg}");
+        for level in LEVELS {
+            assert_eq!(
+                msg.contains(level.as_str()),
+                level == Difficulty::Expert || level.supported(&BoardSize::X4, false),
+                "{msg}"
+            );
+        }
     }
 }
