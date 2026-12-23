@@ -1,13 +1,23 @@
 name: Release
 
+# Three ways in:
+# - workflow_dispatch: bump a package's version on a release branch and open a
+#   pull request. Nothing is built yet.
+# - push to main: a merge that changes a package's version in its Cargo.toml
+#   (normally that release PR) tags the merged commit and publishes it, all in
+#   this run. Merging is a push by a real account, so it starts this workflow;
+#   the tag pushed below with GITHUB_TOKEN does not start another run.
+# - push of a tag: publish an existing tag (bump the manifest version first).
 on:
   push:
+    branches:
+      - main
+    paths:
+      - crates/dioxus-game/Cargo.toml
+      - crates/bevy-game/Cargo.toml
     tags:
       - "sudoku-dioxus/v*"
       - "sudoku-bevy/v*"
-  # Bump a package's version on main, tag that commit, then build and publish
-  # it in this same run. (A tag pushed with the workflow's own token does not
-  # start another workflow run, so the push trigger above won't fire twice.)
   workflow_dispatch:
     inputs:
       package:
@@ -27,7 +37,6 @@ on:
         default: patch
 
 concurrency:
-  # One release per package at a time, however it was started.
   group: release-${{ inputs.package || github.ref_name }}
   cancel-in-progress: false
 
@@ -35,29 +44,25 @@ permissions:
   contents: read
 
 jobs:
-  metadata:
-    name: Release metadata
+  prepare:
+    name: Open release pull request
+    if: github.event_name == 'workflow_dispatch'
     runs-on: ubuntu-latest
     permissions:
-      contents: write # Only used by workflow_dispatch, to push the version bump and tag
-    outputs:
-      package: ${{ steps.dispatch.outputs.package || steps.metadata.outputs.package }}
-      version: ${{ steps.dispatch.outputs.version || steps.metadata.outputs.version }}
-      tag: ${{ steps.dispatch.outputs.tag || steps.metadata.outputs.tag }}
+      contents: write # push the release branch
+      pull-requests: write # open the release pull request
     steps:
       - name: Require the main branch
-        if: github.event_name == 'workflow_dispatch' && github.ref != 'refs/heads/main'
+        if: github.ref != 'refs/heads/main'
         run: |
           echo "Releases are cut from main, not $GITHUB_REF_NAME." >&2
           exit 1
       - name: Check out main
-        if: github.event_name == 'workflow_dispatch'
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
-          persist-credentials: true # Needed to push the version bump and tag
-      - name: Bump version, commit and tag
-        id: dispatch
-        if: github.event_name == 'workflow_dispatch'
+          persist-credentials: true # Needed to push the release branch
+      - name: Bump version on a release branch
+        id: bump
         shell: bash
         env:
           PACKAGE: ${{ inputs.package }}
@@ -78,8 +83,9 @@ jobs:
             *) echo "Unsupported bump: $BUMP" >&2; exit 1 ;;
           esac
           tag="${PACKAGE}/v${version}"
-          if git ls-remote --exit-code --tags origin "refs/tags/${tag}" >/dev/null; then
-            echo "Tag ${tag} already exists." >&2
+          branch="release/${tag}"
+          if git ls-remote --exit-code origin "refs/tags/${tag}" "refs/heads/${branch}" >/dev/null; then
+            echo "Tag ${tag} or branch ${branch} already exists." >&2
             exit 1
           fi
 
@@ -94,20 +100,105 @@ jobs:
 
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git switch -c "$branch"
           git commit -m "chore(release): ${PACKAGE} v${version}" -- "$manifest" Cargo.lock
-          git tag -a "$tag" -m "${PACKAGE} v${version}"
-          # Atomic: either main and the tag both move, or neither does
-          # (for example when main gained commits after this run started).
-          git push --atomic origin "HEAD:refs/heads/main" "refs/tags/${tag}"
+          git push origin "HEAD:refs/heads/${branch}"
           {
-            echo "package=$PACKAGE"
+            echo "branch=$branch"
+            echo "title=chore(release): ${PACKAGE} v${version}"
+            echo "summary=${PACKAGE} ${current} → ${version}"
+            echo "tag=$tag"
+          } >> "$GITHUB_OUTPUT"
+      - name: Open pull request
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+          BRANCH: ${{ steps.bump.outputs.branch }}
+          TITLE: ${{ steps.bump.outputs.title }}
+          SUMMARY: ${{ steps.bump.outputs.summary }}
+          TAG: ${{ steps.bump.outputs.tag }}
+        run: |
+          body="Bumps ${SUMMARY}.
+
+          Merging this tags the merged commit as \`${TAG}\` and publishes the release."
+          if url="$(gh pr create --base main --head "$BRANCH" --title "$TITLE" --body "$body")"; then
+            echo "Release pull request: $url" >> "$GITHUB_STEP_SUMMARY"
+          else
+            # Happens when "Allow GitHub Actions to create and approve pull
+            # requests" is off in the repository's Actions settings.
+            compare="${GITHUB_SERVER_URL}/${GITHUB_REPOSITORY}/compare/main...${BRANCH}?expand=1"
+            echo "::warning::Could not open the pull request; open it from ${compare}"
+            echo "Open the release pull request: ${compare}" >> "$GITHUB_STEP_SUMMARY"
+          fi
+
+  metadata:
+    name: Release metadata
+    if: github.event_name == 'push'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write # push the tag for a version bump merged into main
+    outputs:
+      package: ${{ steps.bumped.outputs.package || steps.tag.outputs.package }}
+      version: ${{ steps.bumped.outputs.version || steps.tag.outputs.version }}
+      tag: ${{ steps.bumped.outputs.tag || steps.tag.outputs.tag }}
+    steps:
+      - name: Check out main
+        if: github.ref == 'refs/heads/main'
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0 # compare with the commit before this push and see existing tags
+          persist-credentials: true # Needed to push the release tag
+      - name: Tag a merged version bump
+        id: bumped
+        if: github.ref == 'refs/heads/main'
+        shell: bash
+        env:
+          BEFORE: ${{ github.event.before }}
+        run: |
+          set -euo pipefail
+          if ! git cat-file -e "${BEFORE}^{commit}" 2>/dev/null; then
+            BEFORE="$(git rev-parse HEAD^)"
+          fi
+          version_of() {
+            git show "$1:$2" 2>/dev/null | sed -n 's/^version = "\(.*\)"$/\1/p' | head -n 1
+          }
+          releases=()
+          for entry in sudoku-dioxus:crates/dioxus-game/Cargo.toml sudoku-bevy:crates/bevy-game/Cargo.toml; do
+            package="${entry%%:*}"
+            manifest="${entry#*:}"
+            new="$(version_of HEAD "$manifest")"
+            old="$(version_of "$BEFORE" "$manifest")"
+            [[ -n "$new" && "$new" != "$old" ]] || continue
+            tag="${package}/v${new}"
+            if git rev-parse -q --verify "refs/tags/${tag}" >/dev/null; then
+              echo "::notice::${tag} already exists; not releasing it again."
+              continue
+            fi
+            releases+=("${package} ${new} ${tag}")
+          done
+          if [[ ${#releases[@]} -eq 0 ]]; then
+            echo "No package version changed; nothing to release." >> "$GITHUB_STEP_SUMMARY"
+            exit 0
+          fi
+          if [[ ${#releases[@]} -gt 1 ]]; then
+            echo "More than one package version changed (${releases[*]}); release them one at a time by pushing their tags." >&2
+            exit 1
+          fi
+          read -r package version tag <<< "${releases[0]}"
+
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git tag -a "$tag" -m "${package} v${version}"
+          git push origin "refs/tags/${tag}"
+          {
+            echo "package=$package"
             echo "version=$version"
             echo "tag=$tag"
           } >> "$GITHUB_OUTPUT"
-          echo "Released ${PACKAGE} ${current} -> ${version} as ${tag}" >> "$GITHUB_STEP_SUMMARY"
+          echo "Tagged $(git rev-parse --short HEAD) as ${tag}" >> "$GITHUB_STEP_SUMMARY"
       - name: Parse release tag
-        id: metadata
-        if: github.event_name == 'push'
+        id: tag
+        if: startsWith(github.ref, 'refs/tags/')
         shell: bash
         run: |
           case "$GITHUB_REF_NAME" in
@@ -133,6 +224,7 @@ jobs:
   desktop:
     name: Build ${{ needs.metadata.outputs.package }} for ${{ matrix.label }}
     needs: metadata
+    if: needs.metadata.outputs.tag != ''
     runs-on: ${{ matrix.os }}
     strategy:
       fail-fast: false
@@ -239,6 +331,7 @@ jobs:
   wasm:
     name: Build ${{ needs.metadata.outputs.package }} WASM
     needs: metadata
+    if: needs.metadata.outputs.tag != ''
     runs-on: ubuntu-latest
     steps:
       - name: Check out repository

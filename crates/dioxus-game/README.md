@@ -46,17 +46,17 @@ the wasm is roughly 230 KB gzipped.
 
 ## Releasing
 
-Run the **Release** workflow from the Actions tab on `main`, choosing the package
-and which part of the version to bump (patch, minor or major). It then:
+1. Run the **Release** workflow from the Actions tab on `main`, choosing the package
+   and which part of the version to bump (patch, minor or major). It bumps the
+   version in the package's `Cargo.toml` and in `Cargo.lock` on a
+   `release/<package>/v<version>` branch and opens a pull request.
+2. Merge that pull request. The merge starts the workflow again: it tags the merged
+   commit as `<package>/v<version>`, builds the desktop and web bundles, publishes a
+   GitHub release and (for `sudoku-dioxus`) deploys the web build to GitHub Pages.
 
-1. bumps the version in the package's `Cargo.toml` and in `Cargo.lock`,
-2. commits that to `main` as `chore(release): <package> v<version>` and pushes it
-   together with the tag `<package>/v<version>`,
-3. builds the desktop and web bundles from that tag, publishes a GitHub release,
-   and (for `sudoku-dioxus`) deploys the web build to GitHub Pages.
-
-Pushing a `sudoku-dioxus/v*` or `sudoku-bevy/v*` tag by hand still works; bump the
-version in the manifest first, so the tag and the crate version agree.
+Any merge into `main` that changes a package's version in its `Cargo.toml` releases
+it the same way. Pushing a `sudoku-dioxus/v*` or `sudoku-bevy/v*` tag by hand also
+publishes that tag; bump the version in the manifest first.
 
 ## Layout
 
