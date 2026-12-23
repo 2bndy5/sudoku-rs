@@ -103,7 +103,7 @@ impl Difficulty {
         for _ in 0..Self::DIG_ATTEMPTS {
             let mut puzzle = self.dig(solution.clone());
             for _ in 0..Self::REFINE_ROUNDS {
-                if crate::grade(&puzzle).needs(*self) {
+                if self.accepts(&puzzle) {
                     return Some(puzzle);
                 }
                 // Search near the bottom of the dig, where harder techniques
@@ -124,11 +124,19 @@ impl Difficulty {
                 }
                 puzzle = self.dig(puzzle);
             }
-            if crate::grade(&puzzle).needs(*self) {
+            if self.accepts(&puzzle) {
                 return Some(puzzle);
             }
         }
         None
+    }
+
+    /// Whether a dug puzzle is this level: solved within this level's
+    /// techniques (the ceiling) and needing at least one of its own (the
+    /// floor).
+    fn accepts(&self, puzzle: &Board) -> bool {
+        let trace = crate::grade(puzzle);
+        trace.solved && trace.hardest() <= Some(*self) && trace.needs(*self)
     }
 
     /// Clear cells of `puzzle` (in random order) while it stays within this
@@ -347,7 +355,46 @@ mod test {
     }
 
     #[test]
-    fn supported_table_matches_measurement() {
+    fn hard_jigsaw_puzzle() {
+        assert_puzzle(Difficulty::Hard, jigsaw);
+    }
+
+    #[test]
+    fn expert_jigsaw_puzzle() {
+        assert_puzzle(Difficulty::Expert, jigsaw);
+    }
+
+    #[test]
+    fn accepts_checks_ceiling_and_floor() {
+        // a Hard puzzle that also takes a Medium step
+        let puzzle = loop {
+            let p = Difficulty::Hard.make_puzzle(&solution(|| RegionKind::Regular));
+            let trace = crate::grade(&p);
+            if trace
+                .steps
+                .iter()
+                .any(|s| s.technique.tier() == Difficulty::Medium)
+            {
+                break p;
+            }
+        };
+        assert!(Difficulty::Hard.accepts(&puzzle));
+        assert!(
+            !Difficulty::Medium.accepts(&puzzle),
+            "needs Hard: above Medium's ceiling"
+        );
+        assert!(
+            !Difficulty::Expert.accepts(&puzzle),
+            "needs no Y-Wing: below Expert's floor"
+        );
+    }
+
+    /// Restates the table in [`Difficulty::supported()`], which comes from
+    /// the `difficulty_report` example; it catches accidental edits, not a
+    /// wrong measurement. Dioxus's `generates_every_supported_combination`
+    /// samples every supported combination.
+    #[test]
+    fn supported_table_is_as_documented() {
         use Difficulty::*;
         let all = [Easy, Medium, Hard, Expert];
         let table: [(BoardSize, bool, &[Difficulty]); 10] = [
@@ -419,8 +466,10 @@ mod test {
     /// The report tool must still be able to measure unsupported combinations.
     #[test]
     fn ungated_making_measures_unsupported() {
+        // About 29% of 6x6 solutions yield one, so 60 tries all miss about
+        // once in a billion runs.
         let mut made = false;
-        for _ in 0..10 {
+        for _ in 0..60 {
             let mut solution = Board::new(&BoardSize::X6, RegionKind::Regular);
             if !solution.generate() {
                 continue;
@@ -432,6 +481,6 @@ mod test {
                 break;
             }
         }
-        assert!(made, "6x6 Medium never succeeded ungated in 10 solutions");
+        assert!(made, "6x6 Medium never succeeded ungated in 60 solutions");
     }
 }

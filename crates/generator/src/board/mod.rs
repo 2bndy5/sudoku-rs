@@ -166,7 +166,6 @@ impl Board {
                 || self.kind.index(&self.size, a) == self.kind.index(&self.size, b))
     }
 
-    /// Does any peer of the cell at `coord` hold the given `value`?
     /// A bit mask of the values held by the cells `coord` sees (its row,
     /// column and region, not `coord` itself).
     fn seen_values(&self, coord: Coord) -> u32 {
