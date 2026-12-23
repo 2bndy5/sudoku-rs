@@ -391,8 +391,8 @@ mod test {
 
     /// Restates the table in [`Difficulty::supported()`], which comes from
     /// the `difficulty_report` example; it catches accidental edits, not a
-    /// wrong measurement. Dioxus's `generates_every_supported_combination`
-    /// samples every supported combination.
+    /// wrong measurement. Dioxus's `generates_supported_*` tests sample
+    /// every supported combination.
     #[test]
     fn supported_table_is_as_documented() {
         use Difficulty::*;

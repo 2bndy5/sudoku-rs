@@ -150,37 +150,64 @@ mod tests {
         assert_eq!(clamp_difficulty(opts).difficulty, Difficulty::Hard);
     }
 
-    #[test]
-    fn generates_every_supported_combination() {
-        for size in [4u8, 6, 9, 12, 16] {
-            for irregular in [false, true] {
-                for difficulty in DIFFICULTIES {
-                    let opts = NewGameOptions {
-                        size,
-                        irregular,
-                        difficulty,
-                    };
-                    if !is_supported(opts) {
-                        continue;
-                    }
-                    let g = generate_game(opts);
-                    assert_eq!(g.max_cells(), size);
-                    assert_eq!(g.region_hues.len(), size as usize);
-                    let mut blanks = 0;
-                    for row in 0..size as usize {
-                        for col in 0..size as usize {
-                            let cell = g.cells[row][col];
-                            if cell.given {
-                                assert_eq!(cell.value, g.solution_value(Coord { row, col }));
-                            } else {
-                                blanks += 1;
-                            }
+    /// Every supported level and region kind for one board size yields a
+    /// game whose givens match its solution. One test per size, so they run
+    /// in parallel.
+    fn assert_supported_games(size: u8) {
+        // jigsaw regions are ignored above 9x9
+        let kinds: &[bool] = if size <= 9 { &[false, true] } else { &[false] };
+        for &irregular in kinds {
+            for difficulty in DIFFICULTIES {
+                let opts = NewGameOptions {
+                    size,
+                    irregular,
+                    difficulty,
+                };
+                if !is_supported(opts) {
+                    continue;
+                }
+                let g = generate_game(opts);
+                assert_eq!(g.max_cells(), size);
+                assert_eq!(g.region_hues.len(), size as usize);
+                let mut blanks = 0;
+                for row in 0..size as usize {
+                    for col in 0..size as usize {
+                        let cell = g.cells[row][col];
+                        if cell.given {
+                            assert_eq!(cell.value, g.solution_value(Coord { row, col }));
+                        } else {
+                            blanks += 1;
                         }
                     }
-                    assert!(blanks > 0, "{opts:?} has no blanks");
                 }
+                assert!(blanks > 0, "{opts:?} has no blanks");
             }
         }
+    }
+
+    #[test]
+    fn generates_supported_4x4() {
+        assert_supported_games(4);
+    }
+
+    #[test]
+    fn generates_supported_6x6() {
+        assert_supported_games(6);
+    }
+
+    #[test]
+    fn generates_supported_9x9() {
+        assert_supported_games(9);
+    }
+
+    #[test]
+    fn generates_supported_12x12() {
+        assert_supported_games(12);
+    }
+
+    #[test]
+    fn generates_supported_16x16() {
+        assert_supported_games(16);
     }
 
     #[test]
