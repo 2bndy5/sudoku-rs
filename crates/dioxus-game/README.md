@@ -44,6 +44,20 @@ Upload that folder's contents to any static host.
 The `web-release` cargo profile (see the workspace `Cargo.toml`) optimizes for size;
 the wasm is roughly 230 KB gzipped.
 
+## Releasing
+
+Run the **Release** workflow from the Actions tab on `main`, choosing the package
+and which part of the version to bump (patch, minor or major). It then:
+
+1. bumps the version in the package's `Cargo.toml` and in `Cargo.lock`,
+2. commits that to `main` as `chore(release): <package> v<version>` and pushes it
+   together with the tag `<package>/v<version>`,
+3. builds the desktop and web bundles from that tag, publishes a GitHub release,
+   and (for `sudoku-dioxus`) deploys the web build to GitHub Pages.
+
+Pushing a `sudoku-dioxus/v*` or `sudoku-bevy/v*` tag by hand still works; bump the
+version in the manifest first, so the tag and the crate version agree.
+
 ## Layout
 
 | Path | Purpose |
