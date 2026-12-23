@@ -12,6 +12,7 @@ words:
   - Dioxus
   - Doherty
   - egui
+  - esac
   - fieldset
   - fira
   - fract
@@ -30,6 +31,7 @@ words:
   - navigations
   - nextest
   - piazzolla
+  - pipefail
   - nurfile
   - onchange
   - onclick
