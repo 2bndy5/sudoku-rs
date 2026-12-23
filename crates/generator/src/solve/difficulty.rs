@@ -195,7 +195,9 @@ impl FromStr for Difficulty {
 mod test {
     use super::*;
 
-    /// Count solutions (up to `limit`) with plain backtracking on values only.
+    /// Count solutions (up to `limit`) by backtracking on values only,
+    /// independent of the grader: always guess in the cell with the fewest
+    /// values left.
     fn count_solutions(board: &Board, limit: usize) -> usize {
         let n = board.size.max_cells() as usize;
         let mut grid: Vec<Vec<Option<u8>>> = board
@@ -203,39 +205,61 @@ mod test {
             .iter()
             .map(|r| r.iter().map(|c| c.get_value()).collect())
             .collect();
-        fn ok(board: &Board, g: &[Vec<Option<u8>>], c: Coord, v: u8) -> bool {
-            if g[c.row].contains(&Some(v)) || g.iter().any(|row| row[c.col] == Some(v)) {
-                return false;
-            }
-            for s in board.kind.siblings(&board.size, c) {
-                if g[s.row][s.col] == Some(v) {
-                    return false;
-                }
-            }
-            true
-        }
-        fn rec(board: &Board, g: &mut Vec<Vec<Option<u8>>>, n: usize, limit: usize) -> usize {
+        let peers: Vec<Vec<Vec<Coord>>> = (0..n)
+            .map(|row| {
+                (0..n)
+                    .map(|col| {
+                        let c = Coord { row, col };
+                        let mut p = board.kind.siblings(&board.size, c);
+                        p.extend((0..n).map(|i| Coord { row, col: i }));
+                        p.extend((0..n).map(|i| Coord { row: i, col }));
+                        p.retain(|&q| q != c);
+                        p
+                    })
+                    .collect()
+            })
+            .collect();
+        fn rec(
+            g: &mut Vec<Vec<Option<u8>>>,
+            peers: &[Vec<Vec<Coord>>],
+            n: usize,
+            limit: usize,
+        ) -> usize {
+            // the empty cell with the fewest allowed values, as a bit mask
+            let mut best: Option<(Coord, u32)> = None;
             for row in 0..n {
                 for col in 0..n {
-                    if g[row][col].is_none() {
-                        let mut total = 0;
-                        for v in 0..n as u8 {
-                            if ok(board, g, Coord { row, col }, v) {
-                                g[row][col] = Some(v);
-                                total += rec(board, g, n, limit - total);
-                                g[row][col] = None;
-                                if total >= limit {
-                                    return total;
-                                }
-                            }
+                    if g[row][col].is_some() {
+                        continue;
+                    }
+                    let mut allowed = (1u32 << n) - 1;
+                    for p in &peers[row][col] {
+                        if let Some(v) = g[p.row][p.col] {
+                            allowed &= !(1 << v);
                         }
-                        return total;
+                    }
+                    if best.is_none_or(|(_, b)| allowed.count_ones() < b.count_ones()) {
+                        best = Some((Coord { row, col }, allowed));
                     }
                 }
             }
-            1
+            let Some((c, mut allowed)) = best else {
+                return 1;
+            };
+            let mut total = 0;
+            while allowed != 0 {
+                let v = allowed.trailing_zeros() as u8;
+                allowed &= allowed - 1;
+                g[c.row][c.col] = Some(v);
+                total += rec(g, peers, n, limit - total);
+                g[c.row][c.col] = None;
+                if total >= limit {
+                    break;
+                }
+            }
+            total
         }
-        rec(board, &mut grid, n, limit)
+        rec(&mut grid, &peers, n, limit)
     }
 
     fn solution(kind: impl Fn() -> RegionKind) -> Board {
