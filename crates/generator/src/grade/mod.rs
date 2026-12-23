@@ -8,6 +8,7 @@
 mod intersections;
 mod singles;
 mod subsets;
+mod wings;
 
 use crate::{Board, BoardSize, Cell, Coord, Difficulty};
 
@@ -55,7 +56,8 @@ impl Technique {
             Technique::NakedSingle | Technique::NakedPair | Technique::Pointing => {
                 Difficulty::Medium
             }
-            _ => Difficulty::Expert,
+            Technique::Claiming | Technique::HiddenSet | Technique::XWing => Difficulty::Hard,
+            Technique::YWing => Difficulty::Expert,
         }
     }
 
@@ -70,7 +72,10 @@ impl Technique {
             Technique::NakedSingle => singles::naked_singles(board),
             Technique::NakedPair => subsets::naked_pairs(board, &units(board)),
             Technique::Pointing => intersections::pointing(board, &units(board)[2 * n..]),
-            _ => vec![],
+            Technique::Claiming => intersections::claiming(board, &units(board)[..2 * n]),
+            Technique::HiddenSet => subsets::hidden_sets(board, &units(board)),
+            Technique::XWing => wings::x_wing(board),
+            Technique::YWing => wings::y_wing(board),
         }
     }
 }
@@ -336,6 +341,75 @@ mod tests {
     #[test]
     fn naked_single_is_medium() {
         assert_eq!(Technique::NakedSingle.tier(), Difficulty::Medium);
+    }
+
+    #[test]
+    fn claiming_eliminates() {
+        let mut b = Board::new(&BoardSize::X9, crate::RegionKind::Regular);
+        for col in (0..3).chain(6..9) {
+            b.clear_note(Coord { row: 0, col }, 7);
+        }
+        assert!(eliminates(&Technique::Claiming.find(&b), 1, 4, 7));
+    }
+
+    #[test]
+    fn hidden_pair_eliminates() {
+        let mut b = Board::new(&BoardSize::X9, crate::RegionKind::Regular);
+        for col in (0..9).filter(|c| ![1, 6].contains(c)) {
+            b.clear_note(Coord { row: 3, col }, 2);
+            b.clear_note(Coord { row: 3, col }, 8);
+        }
+        assert!(eliminates(&Technique::HiddenSet.find(&b), 3, 1, 4));
+    }
+
+    /// Candidate 0 forms an X-Wing in rows 1 and 5 (columns 2 and 6).
+    fn x_wing_board() -> Board {
+        let mut board = Board::new(&BoardSize::X9, crate::RegionKind::Regular);
+        for row in [1, 5] {
+            for col in [0, 1, 3, 4, 5, 7, 8] {
+                board.clear_note(Coord { row, col }, 0);
+            }
+        }
+        board
+    }
+
+    /// (0, 0) is a Y-Wing pivot with pincers at (0, 5) and (5, 0).
+    fn y_wing_board() -> Board {
+        let mut board = Board::new(&BoardSize::X9, crate::RegionKind::Regular);
+        for (row, col, values) in [(0, 0, [1, 2]), (0, 5, [1, 3]), (5, 0, [2, 3])] {
+            board.grid[row][col] = notes(&values);
+        }
+        board
+    }
+
+    #[test]
+    fn x_wing_is_hard() {
+        let b = x_wing_board();
+        assert!(eliminates(&Technique::XWing.find(&b), 0, 2, 0));
+        for t in Technique::ALL
+            .into_iter()
+            .filter(|t| t.tier() < Difficulty::Hard)
+        {
+            assert!(
+                !eliminates(&t.find(&b), 0, 2, 0),
+                "{t:?} should not find it"
+            );
+        }
+    }
+
+    #[test]
+    fn y_wing_is_expert() {
+        assert!(eliminates(&Technique::YWing.find(&y_wing_board()), 5, 5, 3));
+    }
+
+    #[test]
+    fn tiers_match_ladder() {
+        use Difficulty::*;
+        let tiers: Vec<Difficulty> = Technique::ALL.iter().map(|t| t.tier()).collect();
+        assert_eq!(
+            tiers,
+            [Easy, Easy, Medium, Medium, Medium, Hard, Hard, Hard, Expert]
+        );
     }
 
     #[test]

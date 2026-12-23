@@ -4,10 +4,7 @@ use std::str::FromStr;
 use clap::ValueEnum;
 use rand::seq::SliceRandom;
 
-use crate::{
-    Board, Coord, Strategy,
-    solve::{HiddenSets, HiddenSingles, NakedSingles, RegionLineReduction, XWing, YWing},
-};
+use crate::{Board, Coord};
 
 /// The difficulty levels for a sudoku puzzle.
 ///
@@ -24,29 +21,6 @@ pub enum Difficulty {
 }
 
 impl Difficulty {
-    fn assess(&self, board: &mut Board) -> bool {
-        let mut changed = false;
-        if NakedSingles::DIFFICULTY_LEVEL <= *self && NakedSingles::apply(board) {
-            changed = true;
-        }
-        if HiddenSingles::DIFFICULTY_LEVEL <= *self && HiddenSingles::apply(board) {
-            changed = true;
-        }
-        if RegionLineReduction::DIFFICULTY_LEVEL <= *self && RegionLineReduction::apply(board) {
-            changed = true;
-        }
-        if HiddenSets::DIFFICULTY_LEVEL <= *self && HiddenSets::apply(board) {
-            changed = true;
-        }
-        if XWing::DIFFICULTY_LEVEL <= *self && XWing::apply(board) {
-            changed = true;
-        }
-        if YWing::DIFFICULTY_LEVEL <= *self && YWing::apply(board) {
-            changed = true;
-        }
-        changed
-    }
-
     /// Generate a puzzle from a solved board.
     ///
     /// The puzzle returned will be a clone of the given solution board,
@@ -71,9 +45,7 @@ impl Difficulty {
                 };
                 let mut temp_board = puzzle.clone();
                 temp_board.clear_cell(coord);
-                while self.assess(&mut temp_board) {}
-                // The cleared cell must be deduced back to its original value.
-                if temp_board.get_cell(coord) == solution.get_cell(coord)
+                if crate::grade_within(&temp_board, *self, 0).is_some()
                     && all_cells.len() > min_clues
                 {
                     all_cells.retain(|v| *v != cell_index);
@@ -117,7 +89,7 @@ impl FromStr for Difficulty {
 #[cfg(test)]
 mod test {
     use super::*;
-    use crate::{BoardSize, Cell, RegionKind};
+    use crate::{BoardSize, RegionKind};
     use std::str::FromStr;
 
     /// Count solutions (up to `limit`) with plain backtracking on values only.
@@ -168,18 +140,18 @@ mod test {
         assert!(solution.generate());
         let puzzle = difficulty.make_puzzle(&solution);
         // re-import so the notes are computed from scratch
-        let mut fresh = Board::from_str(&String::from(&puzzle)).unwrap();
+        let fresh = Board::from_str(&String::from(&puzzle)).unwrap();
         assert_eq!(
             count_solutions(&fresh, 2),
             1,
             "puzzle must have a unique solution"
         );
-        while difficulty.assess(&mut fresh) {}
+        let trace = crate::grade(&fresh);
+        assert!(trace.solved, "puzzle must be solvable without guessing");
         assert!(
-            fresh.grid.iter().flatten().all(Cell::is_value),
-            "puzzle must be solvable with {difficulty:?} strategies"
+            trace.hardest() <= Some(difficulty),
+            "puzzle must not need techniques above {difficulty:?}"
         );
-        assert_eq!(fresh, solution);
     }
 
     #[test]
@@ -200,50 +172,5 @@ mod test {
     #[test]
     fn expert_puzzle() {
         assert_puzzle(Difficulty::Expert);
-    }
-
-    fn has_note(board: &Board, row: usize, col: usize, candidate: u8) -> bool {
-        board
-            .get_cell(Coord { row, col })
-            .and_then(|c| c.get_notes())
-            .is_some_and(|n| n.contains(candidate))
-    }
-
-    /// A board where candidate 0 forms an X-Wing in rows 1 and 5 (columns 2 and 6).
-    fn x_wing_board() -> Board {
-        let mut board = Board::default();
-        for row in [1, 5] {
-            for col in [0, 1, 3, 4, 5, 7, 8] {
-                board.clear_note(Coord { row, col }, 0);
-            }
-        }
-        board
-    }
-
-    /// A board where (0, 0) is a Y-Wing pivot with pincers at (0, 5) and (5, 0).
-    fn y_wing_board() -> Board {
-        let mut board = Board::default();
-        for (row, col, notes) in [(0, 0, [1, 2]), (0, 5, [1, 3]), (5, 0, [2, 3])] {
-            board.grid[row][col] = Cell::Notes(notes.into_iter().collect());
-        }
-        board
-    }
-
-    #[test]
-    fn x_wing_is_hard() {
-        let mut board = x_wing_board();
-        while Difficulty::Medium.assess(&mut board) {}
-        assert!(has_note(&board, 0, 2, 0));
-        while Difficulty::Hard.assess(&mut board) {}
-        assert!(!has_note(&board, 0, 2, 0));
-    }
-
-    #[test]
-    fn y_wing_is_expert() {
-        let mut board = y_wing_board();
-        while Difficulty::Hard.assess(&mut board) {}
-        assert!(has_note(&board, 5, 5, 3));
-        while Difficulty::Expert.assess(&mut board) {}
-        assert!(!has_note(&board, 5, 5, 3));
     }
 }
