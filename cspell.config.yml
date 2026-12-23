@@ -22,6 +22,7 @@ words:
   - gloo
   - grotesk
   - hexdigit
+  - impls
   - kode
   - hostable
   - jigsaw
@@ -37,6 +38,7 @@ words:
   - onclick
   - pcols
   - precaches
+  - println
   - rngs
   - roboto
   - ruhl
@@ -51,6 +53,7 @@ words:
   - thiserror
   - timeit
   - undoable
+  - usize
   - viewports
   - visibilitychange
   - webkit
