@@ -3,90 +3,93 @@
 use super::Deduction;
 use crate::{Board, Cell, Coord};
 
-/// Cells of `unit` that still have `value` as a candidate, or `None` if the
-/// unit already holds `value`.
-pub(super) fn candidates(board: &Board, unit: &[Coord], value: u8) -> Option<Vec<Coord>> {
-    let mut cells = Vec::new();
+/// For each value, the cells of `unit` that still have it as a candidate
+/// (empty if the unit already holds the value), with the index each cell has
+/// under `key`, ORed into a bit mask.
+fn spread(board: &Board, unit: &[Coord], key: impl Fn(Coord) -> usize) -> Vec<(u32, usize)> {
+    let n = board.size.max_cells() as usize;
+    // (mask of keys, number of cells) per value
+    let mut out = vec![(0u32, 0usize); n];
+    let mut placed = 0u32;
     for &c in unit {
         match &board.grid[c.row][c.col] {
-            Cell::Value(v) if *v == value => return None,
-            Cell::Notes(notes) if notes.contains(value) => cells.push(c),
-            _ => {}
+            Cell::Value(v) => placed |= 1 << v,
+            Cell::Notes(notes) => {
+                for v in notes.iter() {
+                    out[v as usize].0 |= 1 << key(c);
+                    out[v as usize].1 += 1;
+                }
+            }
         }
     }
-    Some(cells)
+    for (v, slot) in out.iter_mut().enumerate() {
+        if placed & (1 << v) != 0 {
+            *slot = (0, 0);
+        }
+    }
+    out
+}
+
+/// Eliminate `value` from the cells of `target` that are not in `keep`.
+fn eliminate(board: &Board, target: &[Coord], keep: &[Coord], value: u8) -> Option<Deduction> {
+    let pairs: Vec<(Coord, u8)> = target
+        .iter()
+        .filter(|c| !keep.contains(c))
+        .filter(
+            |c| matches!(&board.grid[c.row][c.col], Cell::Notes(notes) if notes.contains(value)),
+        )
+        .map(|&c| (c, value))
+        .collect();
+    (!pairs.is_empty()).then_some(Deduction::Eliminate(pairs))
 }
 
 /// A region's candidates for a value all lie on one row or column: the value
-/// leaves the rest of that line.
-pub(super) fn pointing(board: &Board, regions: &[Vec<Coord>]) -> Vec<Deduction> {
+/// leaves the rest of that line. `units` are all of the board's units, as
+/// [`super::units`] orders them.
+pub(super) fn pointing(board: &Board, units: &[Vec<Coord>]) -> Vec<Deduction> {
     let n = board.size.max_cells() as usize;
     let mut found = Vec::new();
-    for region in regions {
-        for value in 0..n as u8 {
-            let Some(cells) = candidates(board, region, value).filter(|c| c.len() >= 2) else {
+    for region in &units[2 * n..] {
+        let rows = spread(board, region, |c| c.row);
+        let cols = spread(board, region, |c| c.col);
+        for value in 0..n {
+            let (row_mask, count) = rows[value];
+            if count < 2 {
                 continue;
-            };
-            let line: Vec<Coord> = if cells.iter().all(|c| c.row == cells[0].row) {
-                (0..n)
-                    .map(|col| Coord {
-                        row: cells[0].row,
-                        col,
-                    })
-                    .collect()
-            } else if cells.iter().all(|c| c.col == cells[0].col) {
-                (0..n)
-                    .map(|row| Coord {
-                        row,
-                        col: cells[0].col,
-                    })
-                    .collect()
+            }
+            let line = if row_mask.count_ones() == 1 {
+                &units[row_mask.trailing_zeros() as usize]
+            } else if cols[value].0.count_ones() == 1 {
+                &units[n + cols[value].0.trailing_zeros() as usize]
             } else {
                 continue;
             };
-            let pairs: Vec<(Coord, u8)> = line
-                .into_iter()
-                .filter(|c| !region.contains(c))
-                .filter(|c| matches!(&board.grid[c.row][c.col], Cell::Notes(notes) if notes.contains(value)))
-                .map(|c| (c, value))
-                .collect();
-            if !pairs.is_empty() {
-                found.push(Deduction::Eliminate(pairs));
-            }
+            found.extend(eliminate(board, line, region, value as u8));
         }
     }
     found
 }
 
 /// A line's candidates for a value all lie in one region: the value leaves the
-/// rest of that region.
-pub(super) fn claiming(board: &Board, lines: &[Vec<Coord>]) -> Vec<Deduction> {
-    let n = board.size.max_cells();
+/// rest of that region. `units` are all of the board's units, as
+/// [`super::units`] orders them.
+pub(super) fn claiming(board: &Board, units: &[Vec<Coord>]) -> Vec<Deduction> {
+    let n = board.size.max_cells() as usize;
+    let mut region_of = vec![vec![0usize; n]; n];
+    for (i, region) in units[2 * n..].iter().enumerate() {
+        for c in region {
+            region_of[c.row][c.col] = i;
+        }
+    }
     let mut found = Vec::new();
-    for line in lines {
-        for value in 0..n {
-            let Some(cells) = candidates(board, line, value).filter(|c| c.len() >= 2) else {
-                continue;
-            };
-            let region = board.kind.index(&board.size, cells[0]);
-            if cells
-                .iter()
-                .any(|&c| board.kind.index(&board.size, c) != region)
-            {
+    for line in &units[..2 * n] {
+        let regions = spread(board, line, |c| region_of[c.row][c.col]);
+        for (value, &(mask, count)) in regions.iter().enumerate() {
+            if count < 2 || mask.count_ones() != 1 {
                 continue;
             }
-            let Some(region) = region else { continue };
-            let pairs: Vec<(Coord, u8)> = board
-                .kind
-                .members(&board.size, region)
-                .into_iter()
-                .filter(|c| !line.contains(c))
-                .filter(|c| matches!(&board.grid[c.row][c.col], Cell::Notes(notes) if notes.contains(value)))
-                .map(|c| (c, value))
-                .collect();
-            if !pairs.is_empty() {
-                found.push(Deduction::Eliminate(pairs));
-            }
+            let region = &units[2 * n + mask.trailing_zeros() as usize];
+            found.extend(eliminate(board, region, line, value as u8));
         }
     }
     found

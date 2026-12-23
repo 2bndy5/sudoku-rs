@@ -354,4 +354,32 @@ mod test {
         assert!(solution.generate());
         Difficulty::Expert.make_puzzle(&solution);
     }
+
+    #[test]
+    fn generation_stays_fast() {
+        let mut combos: Vec<(BoardSize, Difficulty)> = [
+            Difficulty::Easy,
+            Difficulty::Medium,
+            Difficulty::Hard,
+            Difficulty::Expert,
+        ]
+        .into_iter()
+        .filter(|d| d.supported(&BoardSize::X9, false))
+        .map(|d| (BoardSize::X9, d))
+        .collect();
+        combos.push((BoardSize::X16, Difficulty::Easy));
+        let start = std::time::Instant::now();
+        for (size, difficulty) in combos {
+            for _ in 0..3 {
+                loop {
+                    let mut solution = Board::new(&size, RegionKind::Regular);
+                    if solution.generate() && difficulty.try_make_puzzle(&solution).is_some() {
+                        break;
+                    }
+                }
+            }
+        }
+        let elapsed = start.elapsed();
+        assert!(elapsed.as_secs() < 20, "took {elapsed:?}");
+    }
 }

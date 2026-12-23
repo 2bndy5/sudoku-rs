@@ -119,14 +119,17 @@ impl Board {
             // Restore `value` as a candidate in each empty peer,
             // but only if that peer cannot see `value` elsewhere.
             for peer in self.peers(coord) {
-                if self.grid[peer.row][peer.col].is_notes() && !self.sees_value(peer, value) {
+                if self.grid[peer.row][peer.col].is_notes()
+                    && self.seen_values(peer) & (1 << value) == 0
+                {
                     self.set_note(peer, value);
                 }
             }
 
             // The cleared cell's candidates are the values none of its peers hold.
+            let seen = self.seen_values(coord);
             let notes = (0..max_cells as u8)
-                .filter(|v| !self.sees_value(coord, *v))
+                .filter(|v| seen & (1 << v) == 0)
                 .collect();
             self.grid[coord.row][coord.col] = Cell::Notes(notes);
         }
@@ -164,10 +167,32 @@ impl Board {
     }
 
     /// Does any peer of the cell at `coord` hold the given `value`?
-    fn sees_value(&self, coord: Coord, value: u8) -> bool {
-        self.peers(coord)
-            .iter()
-            .any(|p| self.grid[p.row][p.col] == Cell::Value(value))
+    /// A bit mask of the values held by the cells `coord` sees (its row,
+    /// column and region, not `coord` itself).
+    fn seen_values(&self, coord: Coord) -> u32 {
+        let max_cells = self.size.max_cells() as usize;
+        let mut seen = 0u32;
+        let mut add = |c: Coord| {
+            if c != coord
+                && let Cell::Value(v) = self.grid[c.row][c.col]
+            {
+                seen |= 1 << v;
+            }
+        };
+        for i in 0..max_cells {
+            add(Coord {
+                row: coord.row,
+                col: i,
+            });
+            add(Coord {
+                row: i,
+                col: coord.col,
+            });
+        }
+        for sibling in self.kind.siblings(&self.size, coord) {
+            add(sibling);
+        }
+        seen
     }
 
     /// Set a note in the cell at the given coordinate.
