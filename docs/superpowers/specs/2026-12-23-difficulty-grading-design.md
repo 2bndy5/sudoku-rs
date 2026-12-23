@@ -160,7 +160,33 @@ The 21% clue floor stays as a safety net. The debug print in `make_puzzle` goes.
 - New public `grade(&Board) -> Trace` (or `Board::grade`), so the CLI can show a
   puzzle's real grade and the frontends can use it later.
 
-### 5. Tests
+### 5. Levels each board size supports (decided)
+
+Small boards rarely or never have room for the higher tiers' patterns (for
+example X-Wing or Y-Wing on 4×4). A level is offered only where the generator
+can meet its floor reliably. Unsupported levels are disabled in New game, the
+same way large boards are disabled on small screens.
+
+- The generator exposes which levels a size and region kind supports, for
+  example `Difficulty::supported(&BoardSize, &RegionKind) -> bool` (or a list).
+  The answer is a fixed table in code, filled in from measurement.
+- "Reliably" means the floor is met within the retry budget in, say, 95% of
+  attempts, fast enough for the web build. The builder measures each size ×
+  regular/jigsaw × level and records the table (and the numbers behind it) in
+  the code and the PR.
+- `try_make_puzzle` returns `None` for an unsupported combination instead of
+  looping. `make_puzzle` panics with a clear message, since callers must check
+  first.
+- Dioxus New game: difficulty buttons that the chosen size (and jigsaw setting)
+  doesn't support are disabled, with a short hint. If the current choice becomes
+  unsupported when the size changes, the selection moves to the hardest
+  supported level. Start is disabled for an unsupported combination, as it is
+  for a size that doesn't fit the screen.
+- The Bevy frontend and the CLI check the same table: the CLI errors with the
+  supported levels listed. The Bevy menu change can be a follow-up if its menu
+  needs more work.
+
+### 6. Tests
 
 - Each new or re-tiered technique has a focused test board.
 - For each level at 9×9, regular and jigsaw: generated puzzles have a unique
@@ -169,6 +195,18 @@ The 21% clue floor stays as a safety net. The debug print in `make_puzzle` goes.
   regression that makes generation far slower fails CI.
 - Measure before and after (clues, tiers used, move counts) and record the
   numbers in the PR.
+- The supported-levels table agrees with measurement: each supported
+  combination meets its floor in a sampled run; unsupported ones are refused.
+- Dioxus: New game disables unsupported levels and moves the selection when the
+  size changes.
+
+## Calls made while writing this up (check these)
+
+- Medium, Hard and Expert have no flow threshold; only Easy does.
+- Naked singles move from Easy to Medium, matching the ladder.
+- Logic-only solving doubles as the uniqueness check: a puzzle solved without
+  guessing has one solution.
+- Saved games keep their stored difficulty label; no migration.
 
 ## Left to the builder
 
