@@ -7,7 +7,7 @@ A library that can generate/import, solve, and validate a Sudoku puzzle.
 <!-- markdownlint-disable MD031 MD033 -->
 
 <!-- coverage-badge:start -->
-![Coverage](https://img.shields.io/badge/coverage-98.5%25-brightgreen?style=plastic)
+![Coverage](https://img.shields.io/badge/coverage-98.7%25-brightgreen?style=plastic)
 <!-- coverage-badge:end -->
 
 - [x] Import a Sudoku board from a string (`Board::from_str(s: &str)`)
