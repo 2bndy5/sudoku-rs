@@ -195,20 +195,41 @@ In either case, the map is validated to ensure
 
 ## Strategies
 
-Each `Difficulty` level permits a set of solving techniques.
-A higher difficulty also permits all the techniques of lower difficulties.
-`Difficulty::make_puzzle()` only removes a cell from the solution if the
-puzzle remains solvable (without guessing) by the techniques permitted for
-the requested difficulty.
+Puzzles are graded by the techniques a person needs to solve them without
+guessing. `grade()` solves step by step, always using the easiest technique
+that makes progress, and records which techniques were needed.
+
+`Difficulty::make_puzzle()` (and `Difficulty::try_make_puzzle()`) clear
+cells of a solution so that the puzzle
+
+- has a unique solution reachable by the techniques of its level and below
+  (the ceiling);
+- needs at least one technique of its own level (the floor), except Easy;
+- for Easy, keeps several moves available at every step, so it can be solved
+  without notes (see `flow_threshold()`).
 
 | Technique | Difficulty |
 |-----------|------------|
-| naked singles | `Easy` |
-| hidden singles | `Easy` |
-| pointed pair/triple/set | `Medium` |
-| hidden pair/triple/set | `Medium` |
+| hidden singles (region, row or column) | `Easy` |
+| naked singles | `Medium` |
+| naked pairs | `Medium` |
+| pointed pair/triple | `Medium` |
+| claiming (box/line reduction) | `Hard` |
+| hidden pair/triple | `Hard` |
 | X-Wing | `Hard` |
 | Y-Wing (AKA "XY-Wing") | `Expert` |
+
+Not every level is available for every board: small boards leave no room for
+the harder techniques, and Expert takes too long on 12x12 and 16x16 boards.
+`Difficulty::supported()` says which combinations are available;
+`make_puzzle()` panics and `try_make_puzzle()` returns `None` for the others.
+
+| Board | Levels |
+|-------|--------|
+| 4x4 | `Easy` |
+| 6x6 | `Easy` (all levels with irregular regions) |
+| 9x9 | all levels, regular or irregular regions |
+| 12x12, 16x16 | `Easy`, `Medium`, `Hard` (regular regions only) |
 
 - "naked singles": When only 1 candidate for a cell remains, set the cell to
   that candidate.
@@ -218,7 +239,12 @@ the requested difficulty.
 - "pointed pair/triple/set": When a candidate is deduced to be in a single row or
   column of a region, then that candidate is removed from all other unsolved
   cells in the same row or column of other regions.
-- "hidden pair/triple/set": When a row or column has finite number of cells that
+- "naked pairs": When 2 cells of a region, row, or column have the same 2
+  candidates and no others, those candidates are removed from the unit's other
+  cells.
+- "claiming": When a row or column's cells for a candidate all lie in one
+  region, that candidate is removed from the region's other cells.
+- "hidden pair/triple": When a region, row or column has a finite number of cells that
   share the same candidates, then eliminate the candidates that are not shared among
   the cells with shared candidates.
 - "X-Wing": When a candidate is possible in exactly 2 cells of a row, and another

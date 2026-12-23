@@ -90,6 +90,15 @@ impl Difficulty {
         if !self.supported(&solution.size, irregular) {
             return None;
         }
+        self.try_make_puzzle_ungated(solution)
+    }
+
+    /// [`Difficulty::try_make_puzzle()`] without the
+    /// [supported](Difficulty::supported) check, for measuring combinations
+    /// (see the `difficulty_report` example). Unsupported combinations may
+    /// be slow or rarely succeed.
+    #[doc(hidden)]
+    pub fn try_make_puzzle_ungated(&self, solution: &Board) -> Option<Board> {
         let mut rng = rand::rng();
         for _ in 0..Self::DIG_ATTEMPTS {
             let mut puzzle = self.dig(solution.clone());
@@ -405,5 +414,24 @@ mod test {
         }
         let elapsed = start.elapsed();
         assert!(elapsed.as_secs() < 20, "took {elapsed:?}");
+    }
+
+    /// The report tool must still be able to measure unsupported combinations.
+    #[test]
+    fn ungated_making_measures_unsupported() {
+        let mut made = false;
+        for _ in 0..10 {
+            let mut solution = Board::new(&BoardSize::X6, RegionKind::Regular);
+            if !solution.generate() {
+                continue;
+            }
+            assert!(Difficulty::Medium.try_make_puzzle(&solution).is_none());
+            if let Some(p) = Difficulty::Medium.try_make_puzzle_ungated(&solution) {
+                assert!(crate::grade(&p).needs(Difficulty::Medium));
+                made = true;
+                break;
+            }
+        }
+        assert!(made, "6x6 Medium never succeeded ungated in 10 solutions");
     }
 }

@@ -4,7 +4,7 @@ use crate::{Board, Cell, Coord, Difficulty, LineKind, Notes};
 pub struct HiddenSets;
 
 impl Strategy for HiddenSets {
-    const DIFFICULTY_LEVEL: Difficulty = Difficulty::Medium;
+    const DIFFICULTY_LEVEL: Difficulty = Difficulty::Hard;
 
     /// Eliminate candidates using locked candidates technique (type 2).
     ///

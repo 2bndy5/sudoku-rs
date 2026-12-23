@@ -5,7 +5,8 @@
 //! then board sizes to measure (default: all).
 //!
 //! A trial succeeds if one of up to 3 fresh solutions yields a puzzle, as the
-//! app retries. The time per trial includes making those solutions.
+//! app retries. Unsupported combinations are measured too, so the table in
+//! `Difficulty::supported()` can be re-derived. The time per trial includes making those solutions.
 
 use std::time::{Duration, Instant};
 
@@ -71,7 +72,7 @@ fn main() {
                 for _ in 0..trials {
                     let start = Instant::now();
                     let puzzle = (0..SOLUTIONS_PER_TRIAL)
-                        .find_map(|_| level.try_make_puzzle(&solution(&size, irregular)));
+                        .find_map(|_| level.try_make_puzzle_ungated(&solution(&size, irregular)));
                     let elapsed = start.elapsed();
                     if let Some(puzzle) = puzzle {
                         successes += 1;

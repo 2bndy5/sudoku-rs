@@ -439,4 +439,29 @@ mod tests {
         .collect();
         assert_eq!(got, [2, 3, 5, 6, 8]);
     }
+
+    /// The solver's sweeps keep labels that agree with the grader's ladder.
+    #[test]
+    fn strategy_levels_match_tiers() {
+        use crate::Strategy;
+        use crate::solve::{
+            HiddenSets, HiddenSingles, NakedSingles, RegionLineReduction, XWing, YWing,
+        };
+        assert_eq!(
+            HiddenSingles::DIFFICULTY_LEVEL,
+            Technique::LineHiddenSingle.tier()
+        );
+        assert_eq!(
+            NakedSingles::DIFFICULTY_LEVEL,
+            Technique::NakedSingle.tier()
+        );
+        // box hidden singles (Easy) and pointing (Medium): the harder one
+        assert_eq!(
+            RegionLineReduction::DIFFICULTY_LEVEL,
+            Technique::Pointing.tier()
+        );
+        assert_eq!(HiddenSets::DIFFICULTY_LEVEL, Technique::HiddenSet.tier());
+        assert_eq!(XWing::DIFFICULTY_LEVEL, Technique::XWing.tier());
+        assert_eq!(YWing::DIFFICULTY_LEVEL, Technique::YWing.tier());
+    }
 }
