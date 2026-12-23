@@ -31,12 +31,23 @@ pub fn Controls() -> Element {
             class: "controls",
             div { class: "numbers", role: "radiogroup", "aria-label": "Numbers",
                 for v in 0..n {
-                    button {
-                        key: "{v}",
-                        class: if selected == Some(Input::Number(v)) { "num active" } else { "num" },
-                        "aria-pressed": "{selected == Some(Input::Number(v))}",
-                        onclick: move |_| app.write().select(Input::Number(v)),
-                        "{value_label(v, n)}"
+                    {
+                        let left = game.remaining(v);
+                        let label = value_label(v, n);
+                        rsx! {
+                            button {
+                                key: "{v}",
+                                class: if selected == Some(Input::Number(v)) { "num active" } else { "num" },
+                                "aria-pressed": "{selected == Some(Input::Number(v))}",
+                                "aria-label": "{label}, {left} left",
+                                disabled: left == 0,
+                                onclick: move |_| app.write().select(Input::Number(v)),
+                                "{label}"
+                                if left > 0 {
+                                    span { class: "left", "{left}" }
+                                }
+                            }
+                        }
                     }
                 }
             }

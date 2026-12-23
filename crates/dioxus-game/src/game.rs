@@ -186,7 +186,36 @@ impl Game {
             }
         }
         self.history.push(Move { changes });
+        if let Some(v) = placed
+            && self.remaining(v) == 0
+        {
+            self.selected = self.next_unfinished(v).map(Input::Number);
+        }
         TapOutcome::Changed
+    }
+
+    /// How many cells still need `v`: its places in the solution that don't
+    /// hold it yet. Zero means the number is done.
+    pub fn remaining(&self, v: u8) -> usize {
+        let n = self.max_cells() as usize;
+        (0..n * n)
+            .map(|i| Coord {
+                row: i / n,
+                col: i % n,
+            })
+            .filter(|&c| {
+                self.solution_value(c) == Some(v) && self.cells[c.row][c.col].value != Some(v)
+            })
+            .count()
+    }
+
+    /// The first number after `v` (wrapping around) that still has places
+    /// left, or `None` when every number is done.
+    fn next_unfinished(&self, v: u8) -> Option<u8> {
+        let n = self.max_cells();
+        (1..=n)
+            .map(|step| (v + step) % n)
+            .find(|&next| self.remaining(next) > 0)
     }
 
     /// Revert the last change. Returns `false` if there was nothing to undo
@@ -499,6 +528,65 @@ mod tests {
         assert_eq!(g.region_of(c(0, 0)), 0);
         assert_eq!(g.region_of(c(0, 2)), 1);
         assert_eq!(g.region_of(c(3, 3)), 3);
+    }
+
+    #[test]
+    fn remaining_counts_open_places() {
+        let mut g = tiny();
+        // Blanks need 1 at (0,0) and (3,3), 4 at (1,1) and (2,2).
+        assert_eq!(g.remaining(0), 2);
+        assert_eq!(g.remaining(1), 0);
+        assert_eq!(g.remaining(3), 2);
+        g.select(Input::Number(0));
+        g.tap(c(0, 0));
+        assert_eq!(g.remaining(0), 1);
+        // A wrong value doesn't fill a place.
+        g.select(Input::Number(3));
+        g.tap(c(3, 3));
+        assert_eq!(g.remaining(3), 2);
+    }
+
+    #[test]
+    fn completing_a_number_selects_the_next_unfinished_one() {
+        let mut g = tiny();
+        g.select(Input::Number(0));
+        g.tap(c(0, 0));
+        assert_eq!(g.selected, Some(Input::Number(0)));
+        g.tap(c(3, 3));
+        // 1 and 2 (values 1, 2) are already done, so 3 (value 3) is next.
+        assert_eq!(g.selected, Some(Input::Number(3)));
+    }
+
+    #[test]
+    fn completing_a_number_wraps_to_the_lowest_unfinished_one() {
+        let mut g = tiny();
+        g.select(Input::Number(3));
+        g.tap(c(1, 1));
+        g.tap(c(2, 2));
+        assert_eq!(g.selected, Some(Input::Number(0)));
+    }
+
+    #[test]
+    fn completing_the_last_number_deselects() {
+        let mut g = tiny();
+        g.select(Input::Number(0));
+        g.tap(c(0, 0));
+        g.tap(c(3, 3));
+        g.tap(c(1, 1));
+        g.tap(c(2, 2));
+        assert!(g.is_solved());
+        assert_eq!(g.selected, None);
+    }
+
+    #[test]
+    fn notes_never_complete_a_number() {
+        let mut g = tiny();
+        g.select(Input::Number(0));
+        g.tap(c(0, 0));
+        g.toggle_notes();
+        g.tap(c(3, 3));
+        assert_eq!(g.remaining(0), 1);
+        assert_eq!(g.selected, Some(Input::Number(0)));
     }
 
     /// Place `v` at `coord` after pencil-marking `v` in `marked`.

@@ -143,6 +143,7 @@ button {
 
 .numbers button,
 .actions button {
+  position: relative;
   width: var(--btn);
   height: var(--btn);
   padding: 0;
@@ -170,6 +171,21 @@ button {
   box-shadow: 0 0 0 2px var(--accent) inset;
 }
 
+/* Places left for a number, in the button's top-right corner. */
+.num .left {
+  position: absolute;
+  top: 2px;
+  right: 3px;
+  font-size: calc(var(--btn) * 0.2);
+  font-weight: 600;
+  color: var(--muted);
+}
+
+.num.active .left {
+  color: var(--fg);
+}
+
+.numbers button:disabled,
 .actions button:disabled {
   opacity: 0.35;
   cursor: default;
@@ -246,8 +262,8 @@ button {
   min-width: 0;
   min-height: 0;
   padding: 0;
-  background: hsl(var(--hue) var(--region-sat) var(--region-light) / 0.15);
-  border: 1px solid hsl(var(--hue) var(--region-sat) var(--region-light) / 0.3);
+  background: hsl(var(--hue) var(--region-sat) var(--region-light) / 0.07);
+  border: 1px solid hsl(var(--hue) var(--region-sat) var(--region-light) / 0.22);
   display: flex;
   align-items: center;
   justify-content: center;
@@ -278,11 +294,23 @@ button {
   transition: background-color 0.12s;
 }
 
-/* Highlight: cells and notes matching the selected number. A dark,
-   semi-transparent badge stands out on every region color. */
+/* Highlight: values and notes matching the selected number sit on a
+   bright badge in their region's hue, with dark text. */
+.cell {
+  --badge: hsl(var(--hue) 65% 62%);
+}
+
 .cell .value.match {
+  background: var(--badge);
+  color: #111;
+}
+
+/* A wrong match gets a dark badge with a red ring instead, so it can't be
+   mistaken for a correct one, even in a red region. */
+.cell.wrong .value.match {
   background: rgb(0 0 0 / 0.6);
-  box-shadow: 0 0 0 1px rgb(255 255 255 / 0.25);
+  color: var(--error);
+  box-shadow: 0 0 0 2px var(--error) inset;
 }
 
 .notes span {
@@ -294,8 +322,8 @@ button {
 }
 
 .notes span.match {
-  background: rgb(0 0 0 / 0.65);
-  color: var(--fg);
+  background: var(--badge);
+  color: #111;
   font-weight: 600;
 }
 
